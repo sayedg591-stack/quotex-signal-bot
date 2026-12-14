@@ -66,7 +66,10 @@ def update_trades(fetch_df) -> list[dict]:
         if df is None or len(df) < 3:
             continue
 
-        t = df["time"].astype("int64") // 10**9
+        t = df["time"]
+        if getattr(t.dtype, "tz", None) is not None:
+            t = t.dt.tz_convert("UTC").dt.tz_localize(None)
+        t = t.astype("datetime64[s]").astype("int64")
         seg = df[t >= tr["opened_at"]]
         if seg.empty:
             continue
