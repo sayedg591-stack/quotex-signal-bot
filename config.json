@@ -28,9 +28,12 @@
       "GBPJPY",
       "EURGBP",
       "AUDJPY",
-      "EURCHF"
+      "EURCHF",
+      "AUDCAD",
+      "AUDCHF",
+      "EURCAD"
     ],
-    "note": "12 زوج رئيسي — أعلى سيولة + أفضل حركة في نافذة 12:00-20:00"
+    "note": "15 زوج فوركس — الـ12 الرئيسيين + AUDCAD/AUDCHF/EURCAD لفرص أكتر"
   },
   "quality_filter": {
     "enabled": true,
