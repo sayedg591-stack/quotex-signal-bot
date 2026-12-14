@@ -1,0 +1,160 @@
+{
+  "telegram": {
+    "token": "PUT_YOUR_TOKEN_IN_GITHUB_SECRETS",
+    "chat_id": "PUT_YOUR_CHAT_ID_IN_GITHUB_SECRETS"
+  },
+  "data": {
+    "source": "quotex",
+    "quotex": {
+      "email": "maikhaled918273@gmail.com",
+      "password": "010011012",
+      "lang": "en"
+    },
+    "max_pairs": 30,
+    "candles_1m": 7200,
+    "yahoo_range": "5d"
+  },
+  "pairs": {
+    "forex_only": true,
+    "list": [
+      "EURUSD",
+      "GBPUSD",
+      "USDJPY",
+      "AUDUSD",
+      "USDCAD",
+      "USDCHF",
+      "NZDUSD",
+      "EURJPY",
+      "GBPJPY",
+      "EURGBP",
+      "AUDJPY",
+      "EURCHF"
+    ],
+    "note": "12 زوج رئيسي — أعلى سيولة + أفضل حركة في نافذة 12:00-20:00"
+  },
+  "quality_filter": {
+    "enabled": true,
+    "min_payout_pct": 80,
+    "min_activity": 0.45,
+    "min_volume_pips": 1.0,
+    "note": "payout بيتطبق على نسخة المنصة (pyquotex). في نسخة الأسعار العالمية الفلتر بيعتمد على السيولة الفعلية."
+  },
+  "scan": {
+    "loop_seconds": 30
+  },
+  "strategy": {
+    "name": "MTF_BREAK_RETEST_V3",
+    "execution_tf": 60,
+    "mtf": [
+      60,
+      300,
+      900,
+      1800
+    ],
+    "ema_fast": 20,
+    "ema_slow": 50,
+    "htf_from": 900,
+    "ema_fast_htf": 9,
+    "ema_slow_htf": 21,
+    "rsi_period": 14,
+    "atr_period": 14,
+    "zone_lookback": 200,
+    "zone_lookback_need": 60,
+    "pivot_k": 2,
+    "min_touches": 2,
+    "zone_tol_atr": 0.35,
+    "zone_max_width_atr": 1.2,
+    "break_buffer_atr": 0.05,
+    "retest_touch_atr": 0.25,
+    "invalidate_atr": 0.6,
+    "missed_atr": 1.2,
+    "retest_expiry_minutes": 30,
+    "core_agree_min": 2,
+    "sl_atr": 0.4,
+    "target_atr": 4.0,
+    "rr_min": 1.2,
+    "min_duration": 5,
+    "max_duration": 30,
+    "duration_by_break_tf": {
+      "60": [
+        5,
+        10
+      ],
+      "300": [
+        10,
+        18
+      ],
+      "900": [
+        15,
+        24
+      ],
+      "1800": [
+        20,
+        30
+      ]
+    },
+    "duration_blend": 0.35,
+    "break_cooldown_minutes": 10,
+    "signal_cooldown_minutes": 30,
+    "min_quality_score": 72,
+    "require_full_alignment": true,
+    "min_retest_body_ratio": 0.4,
+    "max_entry_distance_atr": 1.0,
+    "tp_percentile": 0.55,
+    "sl_percentile": 0.9,
+    "min_win_prob": 0.58,
+    "min_adx": 20,
+    "learning": {
+      "enabled": true,
+      "min_samples_block": 3,
+      "block_winrate": 0.35,
+      "warn_winrate": 0.45
+    },
+    "tl_enabled": true,
+    "tl_pivot_k": 2,
+    "tl_min_touches": 3,
+    "tl_tol_atr": 0.35,
+    "tl_lookback": 120,
+    "tl_max_dist_atr": 2.5,
+    "zone_consumed_minutes": 60
+  },
+  "tracking": {
+    "enabled": true,
+    "notify_results": true
+  },
+  "learning": {
+    "enabled": true,
+    "min_samples_block": 3,
+    "block_winrate": 0.35,
+    "warn_winrate": 0.45
+  },
+  "schedule": {
+    "enabled": true,
+    "timezone": "Africa/Cairo",
+    "windows": [
+      {
+        "days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri"
+        ],
+        "start": "12:00",
+        "end": "20:00"
+      }
+    ],
+    "note": "الاثنين للجمعة من 12 الظهر لحد 8 بالليل بتوقيت مصر"
+  },
+  "ai_review": {
+    "enabled": true,
+    "mode": "local",
+    "api": {
+      "provider": "anthropic",
+      "api_key": "PUT_YOUR_API_KEY_HERE",
+      "model": "claude-sonnet-4-5"
+    },
+    "note": "local = مراجع قواعد مجاني | api = تحط مفتاحك وبيستدعي LLM (اختياري)"
+  },
+  "heartbeat_minutes": 30
+}
