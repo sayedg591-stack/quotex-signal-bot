@@ -376,5 +376,45 @@
    "session": "\u0644\u0646\u062f\u0646+\u0646\u064a\u0648\u064a\u0648\u0631\u0643",
    "hour": 14
   }
+ },
+ {
+  "id": 1797260914527,
+  "pair": "GBPJPY",
+  "direction": "PUT",
+  "entry": 208.197998046875,
+  "sl": 208.26114488138583,
+  "tp": 208.1199489640601,
+  "rr": 1.2359935920703384,
+  "break_tf": 300,
+  "duration_min": 14,
+  "opened_at": 1797260914.5274127,
+  "expires_at": 1797261754.527413,
+  "status": "OPEN",
+  "score": 89,
+  "grade": "A+ \u2b50\u2b50\u2b50 \u2014 \u0641\u0631\u0635\u0629 \u0627\u0633\u062a\u062b\u0646\u0627\u0626\u064a\u0629",
+  "win_prob": 0.566,
+  "max_fav": null,
+  "max_adv": null,
+  "ctx": {
+   "adx": 29.6,
+   "rsi5": 37.32113179436739,
+   "qscore": 89,
+   "hour": 15,
+   "win_prob": 0.566
+  },
+  "features": {
+   "pair": "GBPJPY",
+   "direction": "PUT",
+   "break_tf": 300,
+   "adx": 29.6,
+   "adx_band": "\u0642\u0648\u064a",
+   "rsi5": 37.32113179436739,
+   "rsi_band": "\u0636\u0639\u064a\u0641",
+   "qscore": 89,
+   "win_prob": 0.566,
+   "touches": 2,
+   "session": "\u0644\u0646\u062f\u0646+\u0646\u064a\u0648\u064a\u0648\u0631\u0643",
+   "hour": 15
+  }
  }
 ]
