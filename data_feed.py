@@ -63,8 +63,11 @@ class QuotexFeed:
         if not np.issubdtype(df["time"].dtype, np.number):
             df["time"] = pd.to_datetime(df["time"], errors="coerce")
             df["time"] = df["time"].dt.tz_localize(None) if getattr(df["time"].dt, "tz", None) else df["time"]
-            df["time"] = pd.to_datetime(df["time"]).astype("int64") // 10**9
-        df["time"] = pd.to_datetime(df["time"].astype("int64"), unit="s")
+            _t = pd.to_datetime(df["time"])
+            if getattr(_t.dtype, "tz", None) is not None:
+                _t = _t.dt.tz_convert("UTC").dt.tz_localize(None)
+            df["time"] = _t.astype("datetime64[s]").astype("int64")
+        df["time"] = pd.to_datetime(pd.to_numeric(df["time"]), unit="s")
         return df[["time", "open", "high", "low", "close"]].astype(
             {"open": float, "high": float, "low": float, "close": float}).reset_index(drop=True)
 
