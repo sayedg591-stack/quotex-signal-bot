@@ -1,0 +1,387 @@
+"""
+live_runner.py — التشغيل الحقيقي v3 (كل أزواج الفوركس + كسر متعدد الفريمات)
+بيانات السوق العالمية الحقيقية (Yahoo) — نفس محرك الاستراتيجية.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+import notifier
+import tracker
+import learning
+import ai_reviewer
+import analyst
+import pandas as pd
+from schedule_utils import allowed_now
+from data_feed import resample
+from features import pair_quality
+from strategy import analyze_pair
+from yahoo_feed import fetch_candles
+
+ROOT = Path(__file__).parent
+STATE = ROOT / "logs" / "live_state.json"
+
+
+def _sync_state_from_repo() -> None:
+    """لو state/ فيه نسخة أحدث (من GitHub Actions) ندمجها في logs/."""
+    sdir = ROOT / "state"
+    if not sdir.exists():
+        return
+    import shutil
+    (ROOT / "logs").mkdir(exist_ok=True)
+    for name in ("live_state.json", "trades.json", "lessons.json"):
+        src_f = sdir / name
+        dst_f = ROOT / "logs" / name
+        if src_f.exists():
+            try:
+                if (not dst_f.exists()) or src_f.stat().st_mtime > dst_f.stat().st_mtime:
+                    shutil.copy2(src_f, dst_f)
+            except Exception:
+                pass
+
+
+def _git_sync(tag: str) -> None:
+    """يحفظ الحالة في الريبو (وضع GitHub Actions فقط)."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    try:
+        repo = os.environ.get("BOT_REPO_ROOT", str(ROOT))
+        subprocess.run(["git", "add", "-A", "state"], cwd=repo, timeout=30, capture_output=True)
+        subprocess.run(["git", "commit", "-m", f"state: {tag}"], cwd=repo, timeout=30, capture_output=True)
+        subprocess.run(["git", "push"], cwd=repo, timeout=60, capture_output=True)
+        log(f"💾 حفظ الحالة في الريبو ({tag})")
+    except Exception as e:
+        log(f"⚠️ git sync: {e}")
+
+
+def log(m: str) -> None:
+    print(f"[{datetime.now(timezone.utc):%H:%M:%S}] {m}", flush=True)
+
+
+def _stamp_ctx(tr: dict, ev: dict) -> None:
+    """يحفظ بيانات لحظة الدخول مع الصفقة عشان تشخيص الخسارة بعدين."""
+    qd = ev.get("quality_detail") or {}
+    f = ev.get("features") or {}
+    tr["ctx"] = {
+        "adx": ev.get("adx"),
+        "rsi5": qd.get("rsi5"),
+        "qscore": ev.get("qscore"),
+        "hour": f.get("hour"),
+        "win_prob": ev.get("win_prob"),
+    }
+    tr["features"] = f
+    trs = tracker.load_trades()
+    for x in trs:
+        if x["id"] == tr["id"]:
+            x["ctx"] = tr["ctx"]
+            x["features"] = tr["features"]
+    tracker.save_trades(trs)
+
+
+def load_state() -> dict:
+    try:
+        return json.loads(STATE.read_text())
+    except Exception:
+        return {}
+
+
+def save_state(s: dict) -> None:
+    STATE.parent.mkdir(exist_ok=True)
+    STATE.write_text(json.dumps(s, default=str))
+
+
+
+def _maybe_send_daily_summary(state: dict, cfg: dict) -> None:
+    """يبعت ملخص اليوم مرة واحدة أول ما الساعة توصل 8 بالليل (نهاية وقت العمل)."""
+    from schedule_utils import _now
+    sc = cfg.get("schedule", {})
+    if not sc.get("enabled"):
+        return
+    tz = sc.get("timezone", "Africa/Cairo")
+    now = _now(tz)
+    # وقت الإرسال = نهاية آخر نافذة عمل
+    end_hm = None
+    for w in sc.get("windows", []):
+        end_hm = w.get("end", "20:00")
+    if not end_hm:
+        return
+    eh, em = [int(x) for x in end_hm.split(":")]
+    cur = now.hour * 60 + now.minute
+    today_key = now.strftime("%Y-%m-%d")
+    if cur < eh * 60 + em:
+        return  # لسه قبل 8
+    if state.get("_last_summary_day") == today_key:
+        return  # اتبعت النهارده
+
+    # صفقات النهارده (بتوقيت مصر)
+    try:
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo(tz)
+    except Exception:
+        zone = None
+    todays = []
+    for t in tracker.load_trades():
+        c_at = t.get("closed_at")
+        if not c_at or t.get("status") not in ("WIN", "LOSS", "DRAW"):
+            continue
+        try:
+            d = datetime.fromtimestamp(c_at, zone) if zone else datetime.fromtimestamp(c_at)
+        except Exception:
+            continue
+        if d.strftime("%Y-%m-%d") == today_key:
+            todays.append(t)
+
+    txt = notifier.format_daily_summary(todays, tracker.stats(), tracker.open_count(), now=now)
+    ok = notifier.send_message(cfg["telegram"]["token"], cfg["telegram"]["chat_id"], txt)
+    state["_last_summary_day"] = today_key
+    log(f"📊 ملخص اليوم اتبعت ({len(todays)} صفقة) — {'✅' if ok else '❌ فشل'}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--once", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--session", action="store_true",
+                    help="وضع GitHub Actions: يشتغل طول وقت العمل ويقفل لوحده برا النافذة")
+    ap.add_argument("--max-minutes", type=int, default=330)
+    args = ap.parse_args()
+
+    cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+    p = cfg["strategy"]
+    tg = cfg["telegram"]
+    tg["token"] = os.environ.get("TG_BOT_TOKEN") or tg.get("token")
+    tg["chat_id"] = os.environ.get("TG_CHAT_ID") or tg.get("chat_id")
+    qcfg = cfg.get("quality_filter", {})
+    pairs = cfg["pairs"]["list"]
+    rng = cfg["data"].get("yahoo_range", "5d")
+    loop_s = cfg["scan"]["loop_seconds"]
+
+    _sync_state_from_repo()
+    state = load_state()
+    _banner_day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if not args.dry_run and not args.once and state.get("_last_banner_day") != _banner_day:
+        notifier.send_message(tg["token"], tg["chat_id"],
+                              f"<b>🚀 البوت اشتغل (v3) — كل أزواج الفوركس</b>\n"
+                              f"بيراقب <b>{len(pairs)} زوج</b> فوركس حقيقي (بدون كريبتو)\n"
+                              f"الكسر بيتحسب على: ١د / ٥د / ١٥د / ٣٠د — والمدة بتتحدد حسب فريم الكسر\n"
+                              f"فلتر الجودة: سيولة محترمة + ربح ≥ {qcfg.get('min_payout_pct', 80)}%")
+        state["_last_banner_day"] = _banner_day
+    log(f"LIVE v3 — {len(pairs)} زوج فوركس | فريمات {p['mtf']} | فلتر جودة مفتوح")
+
+    # وضع الجلسة (GitHub Actions): لو برا وقت العمل → خروج فوري
+    session_start = time.time()
+    if args.session:
+        in_window0, why0 = allowed_now(cfg.get("schedule", {}))
+        if not in_window0:
+            log(f"⏸ برا أوقات العمل ({why0}) — خروج فوري (وضع الجلسة)")
+            try:
+                _maybe_send_daily_summary(state, cfg)
+            except Exception:
+                pass
+            save_state(state)
+            return
+
+    was_outside = False
+    _last_tick = None
+    while True:
+        _now_ts = time.time()
+        if _last_tick is not None and _now_ts - _last_tick > 180:
+            log(f"🔄 استئناف بعد {int((_now_ts - _last_tick) // 60)} دقيقة سكون — هقيّم أي صفقات خلصت فوراً")
+        _last_tick = _now_ts
+        in_window, why = allowed_now(cfg.get("schedule", {}))
+        if not in_window:
+            try:
+                _maybe_send_daily_summary(state, cfg)
+            except Exception as e:
+                log(f"⚠️ ملخص اليوم: {e}")
+            if args.session:
+                log(f"🌙 انتهى وقت العمل ({why}) — حفظ الحالة والخروج")
+                save_state(state)
+                _git_sync("end-of-day")
+                return
+            if not was_outside:
+                log(f"⏸ برا أوقات العمل — البوت في وضع انتظار ({why})")
+                was_outside = True
+            time.sleep(60)
+            continue
+        if args.session and (time.time() - session_start) > args.max_minutes * 60:
+            log("⏱ وصلنا الحد الأقصى لمدة الجلسة — حفظ الحالة والخروج")
+            save_state(state)
+            _git_sync("max-minutes")
+            return
+        if was_outside:
+            log(f"▶️ دخل وقت العمل ({why}) — رجع للفحص")
+            was_outside = False
+
+        active = 0
+        for pair in pairs:
+            df = fetch_candles(pair, rng=rng)
+            time.sleep(0.35)   # تأخير لطيف بين الأزواج (Yahoo rate limit)
+            if df is None or len(df) < 120:
+                continue
+            age = time.time() - df["time"].iloc[-1].timestamp()
+            if age > 900:
+                continue  # السوق مقفول
+            active += 1
+
+            # فلتر الجودة/السيولة
+            ok, qinfo = pair_quality(df, qcfg)
+            # لو الـ activity = 0 (مش مقدر نحسبها) مانمنعش — ندخل بالسيولة بس
+            if not ok and qcfg.get("enabled", True):
+                if qinfo.get("activity", 0) == 0 and qinfo.get("volume_pips", 0) >= 0.5:
+                    pass  # اسمح بالمرور لو بيانات الشموع كافية
+                else:
+                    log(f"{pair:<8} — جودة ضعيفة {qinfo} — تخطي")
+                    continue
+
+            cbtf = {tf: (df if tf == 60 else resample(df, tf)) for tf in p["mtf"]}
+            ps = state.setdefault(pair, {})
+            warmup = "last_check" not in ps
+            events, ps2 = analyze_pair(pair, cbtf, ps, p, quality=qinfo)
+            state[pair] = ps2
+            if warmup:
+                state[pair]["last_check"] = int(df["time"].iloc[-1].timestamp())
+                continue
+
+            for ev in events:
+                t = ev["type"]
+                if t == "SIGNAL":
+                    # التحليل المستقل — قراءة منفصلة للشارت
+                    try:
+                        cb = {tf: (df if tf==60 else resample(df, tf)) for tf in p["mtf"]}
+                        rd = analyst.independent_read(ev["pair"], ev["direction"], ev["entry"], cb)
+                        ev["independent"] = rd
+                        log(f"   🔬 تحليل مستقل: {rd['verdict']} ({rd['score']}%)")
+                    except Exception as e:
+                        log(f"   ⚠️ المحلل: {str(e)[:80]}")
+
+                    # رأي المراجع الذكي (محلي أو API حسب الإعدادات)
+                    try:
+                        rv = ai_reviewer.review(ev, cfg)
+                        if rv:
+                            ev["ai_review"] = rv
+                            log(f"   🤖 المراجع: {rv['verdict']} — {rv['reason'][:60]}")
+                    except Exception as e:
+                        log(f"   ⚠️ المراجع: {str(e)[:80]}")
+
+                if t == "BREAK":
+                    log(f"{pair} ⚡ كسر {ev['direction']} على فريم {ev['break_tf']//60}د (لوج فقط)")
+                    continue
+                elif t == "SIGNAL":
+                    qd = ev.get("quality_detail") or {}
+                    log(f"{pair} ✅ دخول {ev['direction']} | فريم {ev['break_tf']//60}د | ~{ev['duration']}د | جودة {qd.get('score')}/100")
+                    txt = notifier.format_signal_v4(ev)
+                elif t == "FILTERED":
+                    # نسجّل cooldown للكسر المرفوض عشان مايتكررش كل دورة
+                    key = f"filtered|{pair}|{ev.get('zone',{}).get('id')}"
+                    last = state.get("_filtered", {}).get(key, 0)
+                    state.setdefault("_filtered", {})[key] = time.time()
+                    if time.time() - last > 600:  # رسالة اللوج بس كل 10 دقايق
+                        log(f"{pair} 🚫 إشارة مرفوضة: {ev['reason']}")
+                    continue
+                elif t == "CANCELED":
+                    log(f"{pair} ⛔ إلغاء داخلي ({ev['why']})")
+                    continue
+                elif t in ("MISSED",):
+                    log(f"{pair} 🏃 فوات داخلي")
+                    continue
+                else:
+                    continue
+                if args.dry_run:
+                    print("----"); print(notifier.strip_tags(txt)); print("----")
+                    if t == "SIGNAL":
+                        tr = tracker.open_trade(ev)
+                        _stamp_ctx(tr, ev)
+                else:
+                    ok = notifier.send_message(tg["token"], tg["chat_id"], txt)
+                    if ok and t == "SIGNAL":
+                        tr = tracker.open_trade(ev)
+                        _stamp_ctx(tr, ev)
+
+        # ---- متابعة الصفقات المفتوحة وإرسال النتائج ----
+        if cfg.get("tracking", {}).get("enabled", True):
+            def fetch_for(pair_name):
+                return fetch_candles(pair_name, rng=rng)
+            try:
+                finished = tracker.update_trades(fetch_for)
+                st = tracker.stats()
+                for tr in finished:
+                    log(f"🏁 نتيجة {tr['pair']}: {tr['status']} ({tr.get('outcome_pct',0):+.3f}%) | نسبة النجاح الإجمالية {st['winrate']}%")
+                    loss_reasons, lesson, blocked = None, None, None
+                    if tr["status"] == "LOSS":
+                        # تشخيص أسباب الخسارة
+                        biases_now = None
+                        try:
+                            d = fetch_candles(tr["pair"], rng=rng)
+                            if d is not None and len(d) > 100:
+                                from strategy import biases_all
+                                cb = {tf: (d if tf==60 else resample(d, tf)) for tf in p["mtf"]}
+                                biases_now = biases_all(cb, p)
+                        except Exception:
+                            pass
+                        loss_reasons = learning.analyze_loss(tr, biases_now)
+                        lesson, blocked = learning.record_lesson(tr, loss_reasons, cfg)
+                        log(f"   📚 درس: {lesson} | محظور: {blocked[:2]}")
+                    elif tr["status"] == "WIN":
+                        learning.record_win(tr)
+                    txt = notifier.format_result(tr, st, loss_reasons, lesson, blocked)
+                    if args.dry_run:
+                        print("----"); print(notifier.strip_tags(txt)); print("----")
+                    else:
+                        notifier.send_message(tg["token"], tg["chat_id"], txt)
+            except Exception as e:
+                log(f"⚠️ متابعة الصفقات: {e}")
+
+        # 💓 نبضة حياة على تليجرام كل 30 دقيقة
+        try:
+            hb_every = cfg.get("heartbeat_minutes", 30) * 60
+            last_hb = state.get("_last_heartbeat", 0)
+            if time.time() - last_hb >= hb_every:
+                hb_txt = notifier.format_heartbeat(active, tracker.open_count(), tracker.stats())
+                notifier.send_message(tg["token"], tg["chat_id"], hb_txt)
+                state["_last_heartbeat"] = time.time()
+                log("💓 نبضة حياة اتبعتت على تليجرام")
+        except Exception as e:
+            log(f"⚠️ نبضة الحياة: {e}")
+
+        log(f"دورة خلصت — {active} زوج نشط | صفقات مفتوحة: {tracker.open_count()}")
+        # heartbeat للمراقبة (كل دورة)
+        try:
+            (ROOT / "logs" / "heartbeat.txt").write_text(str(int(time.time())))
+            (ROOT / "state" / "heartbeat.txt").write_text(str(int(time.time())))
+        except Exception:
+            pass
+        save_state(state)
+        if args.session:
+            try:
+                (ROOT / "state").mkdir(exist_ok=True)
+                import shutil
+                for name in ("live_state.json", "trades.json", "lessons.json"):
+                    f_src = ROOT / "logs" / name
+                    if f_src.exists():
+                        shutil.copy2(f_src, ROOT / "state" / name)
+            except Exception:
+                pass
+        if args.session and args.dry_run:
+            return
+        if args.session:
+            state["_dirty_cycles"] = state.get("_dirty_cycles", 0) + 1
+            if state["_dirty_cycles"] >= 10:         # حفظ في الريبو كل ~5 دقائق
+                _git_sync("periodic")
+                state["_dirty_cycles"] = 0
+        if args.once:
+            return
+        time.sleep(loop_s)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        log("تم الإيقاف")
