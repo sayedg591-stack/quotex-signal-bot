@@ -660,7 +660,7 @@
   "score": 92,
   "grade": "A+ \u2b50\u2b50\u2b50 \u2014 \u0641\u0631\u0635\u0629 \u0627\u0633\u062a\u062b\u0646\u0627\u0626\u064a\u0629",
   "win_prob": 0.556,
-  "max_fav": 0.051,
+  "max_fav": 0.078,
   "max_adv": -0.016,
   "ctx": {
    "adx": 18.2,
@@ -696,11 +696,11 @@
   "duration_min": 19,
   "opened_at": 1797266856.5466862,
   "expires_at": 1797267996.5466864,
-  "status": "OPEN",
+  "status": "WIN",
   "score": 91,
   "grade": "A+ \u2b50\u2b50\u2b50 \u2014 \u0641\u0631\u0635\u0629 \u0627\u0633\u062a\u062b\u0646\u0627\u0626\u064a\u0629",
   "win_prob": 0.574,
-  "max_fav": 0.054,
+  "max_fav": 0.081,
   "max_adv": -0.013,
   "ctx": {
    "adx": 26.7,
@@ -722,7 +722,10 @@
    "touches": 2,
    "session": "\u0644\u0646\u062f\u0646+\u0646\u064a\u0648\u064a\u0648\u0631\u0643",
    "hour": 16
-  }
+  },
+  "closed_at": 1797268028.222823,
+  "close_price": 207.91000366210938,
+  "outcome_pct": 0.077
  },
  {
   "id": 1797266898021,
@@ -736,11 +739,11 @@
   "duration_min": 14,
   "opened_at": 1797266898.0212524,
   "expires_at": 1797267738.0212529,
-  "status": "OPEN",
+  "status": "WIN",
   "score": 96,
   "grade": "A+ \u2b50\u2b50\u2b50 \u2014 \u0641\u0631\u0635\u0629 \u0627\u0633\u062a\u062b\u0646\u0627\u0626\u064a\u0629",
   "win_prob": 0.578,
-  "max_fav": 0.06,
+  "max_fav": 0.063,
   "max_adv": 0.002,
   "ctx": {
    "adx": 25.2,
@@ -762,7 +765,10 @@
    "touches": 3,
    "session": "\u0644\u0646\u062f\u0646+\u0646\u064a\u0648\u064a\u0648\u0631\u0643",
    "hour": 16
-  }
+  },
+  "closed_at": 1797267745.567648,
+  "close_price": 207.96299743652344,
+  "outcome_pct": 0.058
  },
  {
   "id": 1797267455679,
@@ -780,8 +786,8 @@
   "score": 91,
   "grade": "A+ \u2b50\u2b50\u2b50 \u2014 \u0641\u0631\u0635\u0629 \u0627\u0633\u062a\u062b\u0646\u0627\u0626\u064a\u0629",
   "win_prob": 0.57,
-  "max_fav": null,
-  "max_adv": null,
+  "max_fav": 0.077,
+  "max_adv": 0.062,
   "ctx": {
    "adx": 27.8,
    "rsi5": 36.01587401445809,
@@ -816,12 +822,12 @@
   "duration_min": 7,
   "opened_at": 1797267494.0756676,
   "expires_at": 1797267914.0756679,
-  "status": "OPEN",
+  "status": "WIN",
   "score": 89,
   "grade": "A+ \u2b50\u2b50\u2b50 \u2014 \u0641\u0631\u0635\u0629 \u0627\u0633\u062a\u062b\u0646\u0627\u0626\u064a\u0629",
   "win_prob": 0.517,
-  "max_fav": null,
-  "max_adv": null,
+  "max_fav": 0.047,
+  "max_adv": 0.047,
   "ctx": {
    "adx": 22.1,
    "rsi5": 42.757382080353516,
@@ -842,7 +848,10 @@
    "touches": 8,
    "session": "\u0644\u0646\u062f\u0646+\u0646\u064a\u0648\u064a\u0648\u0631\u0643",
    "hour": 16
-  }
+  },
+  "closed_at": 1797268110.568774,
+  "close_price": 1.2860000133514404,
+  "outcome_pct": 0.047
  },
  {
   "id": 1797267496162,
@@ -860,8 +869,8 @@
   "score": 91,
   "grade": "A+ \u2b50\u2b50\u2b50 \u2014 \u0641\u0631\u0635\u0629 \u0627\u0633\u062a\u062b\u0646\u0627\u0626\u064a\u0629",
   "win_prob": 0.572,
-  "max_fav": null,
-  "max_adv": null,
+  "max_fav": 0.07,
+  "max_adv": 0.07,
   "ctx": {
    "adx": 27.8,
    "rsi5": 35.1741847549829,
@@ -882,6 +891,126 @@
    "touches": 3,
    "session": "\u0644\u0646\u062f\u0646+\u0646\u064a\u0648\u064a\u0648\u0631\u0643",
    "hour": 16
+  }
+ },
+ {
+  "id": 1797267981129,
+  "pair": "NZDUSD",
+  "direction": "PUT",
+  "entry": 0.5369499921798706,
+  "sl": 0.5371515512962103,
+  "tp": 0.5366884514596507,
+  "rr": 1.2975881466910493,
+  "break_tf": 900,
+  "duration_min": 19,
+  "opened_at": 1797267981.1290905,
+  "expires_at": 1797269121.1290908,
+  "status": "OPEN",
+  "score": 88,
+  "grade": "A+ \u2b50\u2b50\u2b50 \u2014 \u0641\u0631\u0635\u0629 \u0627\u0633\u062a\u062b\u0646\u0627\u0626\u064a\u0629",
+  "win_prob": 0.505,
+  "max_fav": null,
+  "max_adv": null,
+  "ctx": {
+   "adx": 30.1,
+   "rsi5": 37.570899077727766,
+   "qscore": 88,
+   "hour": 17,
+   "win_prob": 0.505
+  },
+  "features": {
+   "pair": "NZDUSD",
+   "direction": "PUT",
+   "break_tf": 900,
+   "adx": 30.1,
+   "adx_band": "\u0642\u0648\u064a",
+   "rsi5": 37.570899077727766,
+   "rsi_band": "\u0636\u0639\u064a\u0641",
+   "qscore": 88,
+   "win_prob": 0.505,
+   "touches": 2,
+   "session": "\u0646\u064a\u0648\u064a\u0648\u0631\u0643",
+   "hour": 17
+  }
+ },
+ {
+  "id": 1797268022016,
+  "pair": "NZDUSD",
+  "direction": "PUT",
+  "entry": 0.5368499755859375,
+  "sl": 0.5370239464589107,
+  "tp": 0.5366316616780473,
+  "rr": 1.2548876956189505,
+  "break_tf": 300,
+  "duration_min": 14,
+  "opened_at": 1797268022.0169492,
+  "expires_at": 1797268862.0169494,
+  "status": "OPEN",
+  "score": 91,
+  "grade": "A+ \u2b50\u2b50\u2b50 \u2014 \u0641\u0631\u0635\u0629 \u0627\u0633\u062a\u062b\u0646\u0627\u0626\u064a\u0629",
+  "win_prob": 0.471,
+  "max_fav": null,
+  "max_adv": null,
+  "ctx": {
+   "adx": 19.3,
+   "rsi5": 35.35660404749899,
+   "qscore": 91,
+   "hour": 17,
+   "win_prob": 0.471
+  },
+  "features": {
+   "pair": "NZDUSD",
+   "direction": "PUT",
+   "break_tf": 300,
+   "adx": 19.3,
+   "adx_band": "\u0645\u062a\u0648\u0633\u0637",
+   "rsi5": 35.35660404749899,
+   "rsi_band": "\u0636\u0639\u064a\u0641",
+   "qscore": 91,
+   "win_prob": 0.471,
+   "touches": 4,
+   "session": "\u0646\u064a\u0648\u064a\u0648\u0631\u0643",
+   "hour": 17
+  }
+ },
+ {
+  "id": 1797268064750,
+  "pair": "NZDUSD",
+  "direction": "PUT",
+  "entry": 0.536899983882904,
+  "sl": 0.5370734402672254,
+  "tp": 0.536681155486362,
+  "rr": 1.2615759137277998,
+  "break_tf": 300,
+  "duration_min": 14,
+  "opened_at": 1797268064.7507868,
+  "expires_at": 1797268904.750787,
+  "status": "OPEN",
+  "score": 92,
+  "grade": "A+ \u2b50\u2b50\u2b50 \u2014 \u0641\u0631\u0635\u0629 \u0627\u0633\u062a\u062b\u0646\u0627\u0626\u064a\u0629",
+  "win_prob": 0.473,
+  "max_fav": null,
+  "max_adv": null,
+  "ctx": {
+   "adx": 19.3,
+   "rsi5": 36.43013528431794,
+   "qscore": 92,
+   "hour": 17,
+   "win_prob": 0.473
+  },
+  "features": {
+   "pair": "NZDUSD",
+   "direction": "PUT",
+   "break_tf": 300,
+   "adx": 19.3,
+   "adx_band": "\u0645\u062a\u0648\u0633\u0637",
+   "rsi5": 36.43013528431794,
+   "rsi_band": "\u0636\u0639\u064a\u0641",
+   "qscore": 92,
+   "win_prob": 0.473,
+   "touches": 4,
+   "session": "\u0646\u064a\u0648\u064a\u0648\u0631\u0643",
+   "hour": 17
   }
  }
 ]
