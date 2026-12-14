@@ -55,7 +55,10 @@ def assess_breakout(*, direction: str, break_tf: int, st: dict,
         atr_last = 1e-9
 
     # ---------- شمعة الكسر ----------
-    ts = df_tf["time"].astype("int64") // 10 ** 9
+    _t = df_tf["time"]
+    if getattr(_t.dtype, "tz", None) is not None:
+        _t = _t.dt.tz_convert("UTC").dt.tz_localize(None)
+    ts = _t.astype("datetime64[s]").astype("int64")
     try:
         bidx = int((ts - int(st.get("break_ts", 0))).abs().idxmin())
         b = df_tf.loc[bidx]
