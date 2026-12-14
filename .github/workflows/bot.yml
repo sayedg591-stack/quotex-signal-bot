@@ -1,0 +1,57 @@
+name: Quotex Signal Bot
+
+on:
+  schedule:
+    # 12:00–20:00 القاهرة (UTC+2) = 10:00–18:00 UTC — أيام العمل فقط
+    # دقائق غير مستديرة (7/37) لتقليل تأخير جدولة GitHub
+    - cron: "7,37 10-17 * * 1-5"
+    # جلسة أخيرة تكفي لتغطية 20:00 وإرسال ملخص اليوم
+    - cron: "45 17 * * 1-5"
+    # فرصة تانية لملخص اليوم لو الجلسة اللي فاتت اتأخرت/اتلغت
+    - cron: "10 18 * * 1-5"
+  workflow_dispatch: {}         # تشغيل يدوي للتجربة
+
+concurrency:
+  group: quotex-bot-session
+  cancel-in-progress: false      # ممنوع تشغيل نسختين مع بعض
+
+permissions:
+  contents: write                # عشان البوت يحفظ الحالة في الريبو
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps
+        run: pip install -r requirements.txt
+
+      - name: Git identity
+        run: |
+          git config --global user.name "quotex-bot"
+          git config --global user.email "quotex-bot@users.noreply.github.com"
+
+      - name: Run bot session
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: python live_runner.py --session --max-minutes 28
+
+      - name: Save state (safety net)
+        if: always()
+        run: |
+          mkdir -p state
+          for f in live_state.json trades.json lessons.json; do
+            [ -f "logs/$f" ] && cp -f "logs/$f" "state/$f" || true
+          done
+          git add state || true
+          git commit -m "state backup [skip ci]" || true
+          git push || true
