@@ -1157,12 +1157,12 @@
   "duration_min": 20,
   "opened_at": 1797346175.6176558,
   "expires_at": 1797347375.617656,
-  "status": "OPEN",
+  "status": "LOSS",
   "score": 93,
   "grade": "A+ \u2b50\u2b50\u2b50 \u2014 \u0641\u0631\u0635\u0629 \u0627\u0633\u062a\u062b\u0646\u0627\u0626\u064a\u0629",
   "win_prob": 0.512,
-  "max_fav": null,
-  "max_adv": null,
+  "max_fav": 0.081,
+  "max_adv": -0.073,
   "ctx": {
    "adx": 19.2,
    "rsi5": 29.463020785273812,
@@ -1183,6 +1183,9 @@
    "touches": 5,
    "session": "\u0644\u0646\u062f\u0646+\u0646\u064a\u0648\u064a\u0648\u0631\u0643",
    "hour": 14
-  }
+  },
+  "closed_at": 1797347379.6184056,
+  "close_price": 1.441230058670044,
+  "outcome_pct": -0.06
  }
 ]
