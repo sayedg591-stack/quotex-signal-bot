@@ -76,6 +76,27 @@ def _git_sync(tag: str) -> None:
         log(f"⚠️ git sync: {e}")
 
 
+def _copy_trades_with_merge() -> None:
+    """ينقل الصفقات للريبو مع الحفاظ على أي صفقة موجودة في الريبو بس مش محليًا
+    (سجلات يدوية/مسترجعة أو من جلسة تانية) — السجل مايتمسحش من فوقها."""
+    src, dst = ROOT / "logs" / "trades.json", ROOT / "state" / "trades.json"
+    if not src.exists():
+        return
+    try:
+        local = json.loads(src.read_text())
+        remote = json.loads(dst.read_text()) if dst.exists() else []
+        have = {t.get("id") for t in local}
+        extra = [t for t in remote if t.get("id") not in have]
+        if extra:
+            local = local + extra
+            src.write_text(json.dumps(local, default=str))
+            log(f"🔗 دمج {len(extra)} صفقة من الريبو في السجل المحلي (ماتفقدتش)")
+        dst.write_text(json.dumps(local, default=str))
+    except Exception:
+        import shutil
+        shutil.copy2(src, dst)
+
+
 def _wait_pending_signals(pending: list, tg: dict, cfg: dict, max_wait: int = 300) -> None:
     """قبل الخروج: نستنى الإشارات المستنية توصل وقتها (آخر30 ثانية من الشمعة)
     عشان ما تضيعش مع نهاية الجلسة."""
@@ -222,14 +243,31 @@ def _drain_finished(tg: dict, cfg: dict, rng: str) -> None:
         if not finished:
             return
         st = tracker.stats_today(cfg.get("schedule", {}).get("timezone", "Africa/Cairo"))
+        p_str = cfg.get("strategy", {})
         for tr in finished:
             log(f"🏁 نتيجة (نهاية وقت العمل) {tr['pair']}: {tr['status']} ({tr.get('outcome_pct', 0):+.3f}%)")
-            if tr["status"] == "WIN":
+            loss_reasons, lesson, blocked = None, None, None
+            if tr["status"] == "LOSS":
+                # نفس مسار الحلقة الرئيسية: تشخيص الخسارة + تسجيل الدرس
+                # (من غير كده الخسائر اللي بتتقيّم هنا مابتخش في الدروس → انحياز للربح)
+                try:
+                    biases_now = None
+                    d = fetch_candles(tr["pair"], rng=rng)
+                    if d is not None and len(d) > 100:
+                        from strategy import biases_all
+                        cb = {tf: (d if tf == 60 else resample(d, tf)) for tf in p_str.get("mtf", [60])}
+                        biases_now = biases_all(cb, p_str)
+                    loss_reasons = learning.analyze_loss(tr, biases_now)
+                    lesson, blocked = learning.record_lesson(tr, loss_reasons, cfg)
+                    log(f"   📚 درس (نهاية العمل): {lesson} | محظور: {(blocked or [])[:2]}")
+                except Exception as e:
+                    log(f"⚠️ درس نهاية العمل: {e}")
+            elif tr["status"] == "WIN":
                 try:
                     learning.record_win(tr)
                 except Exception:
                     pass
-            txt = notifier.format_result(tr, st)
+            txt = notifier.format_result(tr, st, loss_reasons, lesson, blocked)
             notifier.send_message(tg.get("token"), tg.get("chat_id"), txt)
     except Exception as e:
         log(f"⚠️ تقييم نهاية العمل: {e}")
@@ -644,10 +682,11 @@ def main() -> None:
             try:
                 (ROOT / "state").mkdir(exist_ok=True)
                 import shutil
-                for name in ("live_state.json", "trades.json", "lessons.json"):
+                for name in ("live_state.json", "lessons.json"):
                     f_src = ROOT / "logs" / name
                     if f_src.exists():
                         shutil.copy2(f_src, ROOT / "state" / name)
+                _copy_trades_with_merge()   # دمج ذكي — ماتفقدش صفقات الريبو
             except Exception:
                 pass
         if args.session and args.dry_run:
