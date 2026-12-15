@@ -47,17 +47,50 @@ def _sync_state_from_repo() -> None:
 
 
 def _git_sync(tag: str) -> None:
-    """يحفظ الحالة في الريبو (وضع GitHub Actions فقط)."""
+    """يحفظ الحالة في الريبو (وضع GitHub Actions فقط).
+    مهم: لازم نسحب أحدث نسخة الأول (pull --rebase) — غير كده الدفع بيرفض
+    أول ما حد يدفع تعديل كود، والحالة (الصفقات) بتضيع بين الجلسات."""
     if os.environ.get("GITHUB_ACTIONS") != "true":
         return
     try:
         repo = os.environ.get("BOT_REPO_ROOT", str(ROOT))
+        # 1) اسحب أحدث نسخة (مع حفظ تعديلاتنا المحلية مؤقتًا)
+        subprocess.run(["git", "pull", "--rebase", "--autostash"],
+                       cwd=repo, timeout=60, capture_output=True)
+        # 2) احفظ الحالة
         subprocess.run(["git", "add", "-A", "state"], cwd=repo, timeout=30, capture_output=True)
-        subprocess.run(["git", "commit", "-m", f"state: {tag}"], cwd=repo, timeout=30, capture_output=True)
-        subprocess.run(["git", "push"], cwd=repo, timeout=60, capture_output=True)
-        log(f"💾 حفظ الحالة في الريبو ({tag})")
+        subprocess.run(["git", "commit", "-m", f"state: {tag}"],
+                       cwd=repo, timeout=30, capture_output=True)
+        # 3) ادفع مع إعادة محاولة (لو origin تقدم تاني بين المحاولات)
+        pushed = False
+        for _ in range(3):
+            p = subprocess.run(["git", "push"], cwd=repo, timeout=60, capture_output=True)
+            if p.returncode == 0:
+                pushed = True
+                break
+            subprocess.run(["git", "pull", "--rebase", "--autostash"],
+                           cwd=repo, timeout=60, capture_output=True)
+        if pushed:
+            log(f"💾 حفظ الحالة في الريبو ({tag})")
+        else:
+            log(f"⚠️ git push فشل بعد3 محاولات ({tag}) — هيتكرر في المزامنة الجاية")
     except Exception as e:
         log(f"⚠️ git sync: {e}")
+
+
+def _wait_imminent_expiry(max_wait: int = 240) -> None:
+    """لو في صفقة هتخلص خلال كام دقيقة — نستنى ونقيّمها هنا قبل الخروج،
+    عشان النتيجة ما تضيعش مع تسليم الحالة للجلسة الجاية."""
+    try:
+        ne = tracker.next_expiry()
+        if not ne:
+            return
+        wait = ne - time.time() + 5
+        if 0 < wait <= max_wait:
+            log(f"⏳ صفقة هتخلص خلال {int(wait)}ث — هستنى ونبعت النتيجة قبل الخروج")
+            time.sleep(wait)
+    except Exception:
+        pass
 
 
 def log(m: str) -> None:
@@ -345,6 +378,7 @@ def main() -> None:
             if _opened_today and not _ended_today:
                 # الجلسة افتتحت النهارده وبقت برا الوقت → ننهيها (يافطة + ملخص + نتايج)
                 log(f"⏸ برا أوقات العمل ({why0}) — إنهاء جلسة النهارده")
+                _wait_imminent_expiry()                # نستنى الصفقات القريبة من الانتهاء
                 _drain_finished(tg, cfg, rng)
                 try:
                     _maybe_session_banner(state, tg, cfg, "end")   # 🔴 SESSION END
@@ -389,6 +423,7 @@ def main() -> None:
                 except Exception:
                     pass
                 if not args.dry_run:
+                    _wait_imminent_expiry()            # نستنى الصفقات القريبة من الانتهاء
                     _drain_finished(tg, cfg, rng)      # نقيّم أي صفقات خلصت
                     try:
                         _maybe_session_banner(state, tg, cfg, "end")   # 🔴 SESSION END
@@ -410,6 +445,7 @@ def main() -> None:
             except Exception:
                 pass
             if not args.dry_run:
+                _wait_imminent_expiry()                # نستنى الصفقات القريبة من الانتهاء
                 _drain_finished(tg, cfg, rng)          # نقيّم أي صفقات خلصت
             save_state(state)
             _git_sync("max-minutes")
