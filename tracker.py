@@ -115,6 +115,30 @@ def stats() -> dict:
     }
 
 
+def stats_today(tz: str = "Africa/Cairo") -> dict:
+    """إحصائيات النهارده بس (بوقيت مصر) — الصفقات اللي فتحت النهارده.
+    اللي فتح امبارح مش داخل هنا خالص (المطلوب: إحصائيات يومية)."""
+    from schedule_utils import _now
+    try:
+        start = _now(tz).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    except Exception:
+        start = 0.0
+    trades = [x for x in load_trades()
+              if x["status"] in ("WIN", "LOSS", "DRAW") and x.get("opened_at", 0) >= start]
+    wins = [x for x in trades if x["status"] == "WIN"]
+    losses = [x for x in trades if x["status"] == "LOSS"]
+    draws = [x for x in trades if x["status"] == "DRAW"]
+    n = len(trades)
+    return {
+        "total": n,
+        "wins": len(wins),
+        "losses": len(losses),
+        "draws": len(draws),
+        "winrate": round(len(wins) / n * 100, 1) if n else 0.0,
+        "avg_pct": round(sum(x.get("outcome_pct", 0) or 0 for x in trades) / n, 3) if n else 0.0,
+    }
+
+
 def open_count() -> int:
     return sum(1 for t in load_trades() if t["status"] == "OPEN")
 
