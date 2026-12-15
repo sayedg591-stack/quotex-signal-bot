@@ -9,7 +9,7 @@ import json
 import os
 import subprocess
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 import notifier
@@ -96,6 +96,54 @@ def save_state(s: dict) -> None:
     STATE.write_text(json.dumps(s, default=str))
 
 
+def _next_5m_boundary(ts: float) -> float:
+    """أقرب حد مستقبلي لشمعة 5 دقائق (مضاعفات 300 ثانية)."""
+    return (int(ts) // 300 + 1) * 300
+
+
+def _signal_send_at(gen_ts: float) -> float:
+    """وقت إرسال الإشارة على تليجرام: آخر 30 ثانية من شمعة الـ5 دقائق
+    (مثلاً الإشارة تتولّد 12:32 → تتبعث 12:34:30 عشان تفتح في 12:35)."""
+    return _next_5m_boundary(gen_ts) - 30
+
+
+def _flush_pending(pending: list, tg: dict, cfg: dict) -> None:
+    """ببعت الإشارات المستنية أول ما يوصل وقتها (آخر 30 ثانية من شمعة 5 دقائق)."""
+    if not pending:
+        return
+    now = time.time()
+    keep: list = []
+    for item in pending:
+        ev = item["ev"]
+        if now < item["send_at"]:
+            keep.append(item)
+            continue
+        if now - item["gen_at"] > 600:
+            log(f"⏳ إشارة {ev['pair']} اتلغيت — فات وقتها قبل الإرسال")
+            continue
+        # فحص سريع: السعر لسه جوه الصفقة؟ (لو كسر الستوب أثناء الانتظار مانبعتش)
+        try:
+            dfx = fetch_candles(ev["pair"], rng=cfg.get("data", {}).get("yahoo_range", "5d"))
+            if dfx is not None and len(dfx) > 10:
+                px = float(dfx["close"].iloc[-1])
+                if (ev["direction"] == "CALL" and px < ev["sl"]) or \
+                   (ev["direction"] == "PUT" and px > ev["sl"]):
+                    log(f"⛔ إشارة {ev['pair']} اتلغيت — السعر كسر الستوب قبل الإرسال ({px:.5f})")
+                    continue
+        except Exception as e:
+            log(f"⚠️ فحص إشارة مؤجلة {ev['pair']}: {e}")
+        txt = notifier.format_signal_v4(ev)
+        ok = notifier.send_message(tg.get("token"), tg.get("chat_id"), txt)
+        if ok:
+            tr = tracker.open_trade(ev)
+            _stamp_ctx(tr, ev)
+            _t = datetime.fromtimestamp(item["send_at"], tz=timezone.utc) + timedelta(hours=2)
+            log(f"📤 إشارة اتبعتت في وقته ({_t:%H:%M:%S}): {ev['pair']} {ev['direction']} ~{ev['duration']}د")
+        else:
+            log(f"❌ فشل إرسال إشارة مؤجلة {ev['pair']}")
+    pending[:] = keep
+
+
 
 def _maybe_send_daily_summary(state: dict, cfg: dict) -> None:
     """يبعت ملخص اليوم مرة واحدة أول ما الساعة توصل 8 بالليل (نهاية وقت العمل)."""
@@ -164,6 +212,7 @@ def main() -> None:
 
     _sync_state_from_repo()
     state = load_state()
+    pending: list = []   # إشارات مستنية الإرسال في آخر 30 ثانية من شمعة 5 دقائق
     _banner_day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     if not args.dry_run and not args.once and state.get("_last_banner_day") != _banner_day:
         notifier.send_message(tg["token"], tg["chat_id"],
@@ -180,10 +229,11 @@ def main() -> None:
         in_window0, why0 = allowed_now(cfg.get("schedule", {}))
         if not in_window0:
             log(f"⏸ برا أوقات العمل ({why0}) — خروج فوري (وضع الجلسة)")
-            try:
-                _maybe_send_daily_summary(state, cfg)
-            except Exception:
-                pass
+            if not args.dry_run:
+                try:
+                    _maybe_send_daily_summary(state, cfg)
+                except Exception:
+                    pass
             save_state(state)
             return
 
@@ -196,12 +246,17 @@ def main() -> None:
         _last_tick = _now_ts
         in_window, why = allowed_now(cfg.get("schedule", {}))
         if not in_window:
-            try:
-                _maybe_send_daily_summary(state, cfg)
-            except Exception as e:
-                log(f"⚠️ ملخص اليوم: {e}")
+            if not args.dry_run:
+                try:
+                    _maybe_send_daily_summary(state, cfg)
+                except Exception as e:
+                    log(f"⚠️ ملخص اليوم: {e}")
             if args.session:
                 log(f"🌙 انتهى وقت العمل ({why}) — حفظ الحالة والخروج")
+                try:
+                    _flush_pending(pending, tg, cfg)   # نبعت أي إشارة لسه مستنية
+                except Exception:
+                    pass
                 save_state(state)
                 _git_sync("end-of-day")
                 return
@@ -212,12 +267,22 @@ def main() -> None:
             continue
         if args.session and (time.time() - session_start) > args.max_minutes * 60:
             log("⏱ وصلنا الحد الأقصى لمدة الجلسة — حفظ الحالة والخروج")
+            try:
+                _flush_pending(pending, tg, cfg)       # نبعت أي إشارة لسه مستنية
+            except Exception:
+                pass
             save_state(state)
             _git_sync("max-minutes")
             return
         if was_outside:
             log(f"▶️ دخل وقت العمل ({why}) — رجع للفحص")
             was_outside = False
+
+        # 📤 ببعت الإشارات المستنية في وقتها (آخر 30 ثانية من شمعة 5 دقائق)
+        try:
+            _flush_pending(pending, tg, cfg)
+        except Exception as e:
+            log(f"⚠️ إرسال إشارات مؤجلة: {e}")
 
         active = 0
         for pair in pairs:
@@ -299,10 +364,19 @@ def main() -> None:
                         tr = tracker.open_trade(ev)
                         _stamp_ctx(tr, ev)
                 else:
-                    ok = notifier.send_message(tg["token"], tg["chat_id"], txt)
-                    if ok and t == "SIGNAL":
-                        tr = tracker.open_trade(ev)
-                        _stamp_ctx(tr, ev)
+                    now_ts = time.time()
+                    send_at = _signal_send_at(now_ts)
+                    if send_at > now_ts:
+                        # لسه قبل آخر 30 ثانية من الشمعة → نستنى وقتها بالظبط
+                        pending.append({"ev": ev, "send_at": send_at, "gen_at": now_ts})
+                        _t = datetime.fromtimestamp(send_at, tz=timezone.utc) + timedelta(hours=2)
+                        log(f"{pair} ⏳ هتتبعت الإشارة {_t:%H:%M:%S} (آخر 30 ثانية من شمعة الـ5 دقايق)")
+                    else:
+                        # إحنا جوه آخر 30 ثانية → ابعت فورًا
+                        ok = notifier.send_message(tg["token"], tg["chat_id"], txt)
+                        if ok and t == "SIGNAL":
+                            tr = tracker.open_trade(ev)
+                            _stamp_ctx(tr, ev)
 
         # ---- متابعة الصفقات المفتوحة وإرسال النتائج ----
         if cfg.get("tracking", {}).get("enabled", True):
@@ -338,17 +412,18 @@ def main() -> None:
             except Exception as e:
                 log(f"⚠️ متابعة الصفقات: {e}")
 
-        # 💓 نبضة حياة على تليجرام كل 30 دقيقة
-        try:
-            hb_every = cfg.get("heartbeat_minutes", 30) * 60
-            last_hb = state.get("_last_heartbeat", 0)
-            if time.time() - last_hb >= hb_every:
-                hb_txt = notifier.format_heartbeat(active, tracker.open_count(), tracker.stats())
-                notifier.send_message(tg["token"], tg["chat_id"], hb_txt)
-                state["_last_heartbeat"] = time.time()
-                log("💓 نبضة حياة اتبعتت على تليجرام")
-        except Exception as e:
-            log(f"⚠️ نبضة الحياة: {e}")
+        # 💓 نبضة حياة على تليجرام كل 30 دقيقة (مش في وضع الاختبار)
+        if not args.dry_run:
+            try:
+                hb_every = cfg.get("heartbeat_minutes", 30) * 60
+                last_hb = state.get("_last_heartbeat", 0)
+                if time.time() - last_hb >= hb_every:
+                    hb_txt = notifier.format_heartbeat(active, tracker.open_count(), tracker.stats())
+                    notifier.send_message(tg["token"], tg["chat_id"], hb_txt)
+                    state["_last_heartbeat"] = time.time()
+                    log("💓 نبضة حياة اتبعتت على تليجرام")
+            except Exception as e:
+                log(f"⚠️ نبضة الحياة: {e}")
 
         log(f"دورة خلصت — {active} زوج نشط | صفقات مفتوحة: {tracker.open_count()}")
         # heartbeat للمراقبة (كل دورة)
@@ -377,7 +452,11 @@ def main() -> None:
                 state["_dirty_cycles"] = 0
         if args.once:
             return
-        time.sleep(loop_s)
+        # ننام لحد وقت إرسال أقرب إشارة مستنية (لو فاضل أقل من مدة الدورة)
+        sleep_s = float(loop_s)
+        if pending:
+            sleep_s = max(1.0, min(sleep_s, min(i["send_at"] for i in pending) - time.time() + 0.3))
+        time.sleep(sleep_s)
 
 
 if __name__ == "__main__":
