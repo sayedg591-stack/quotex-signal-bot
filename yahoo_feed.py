@@ -42,10 +42,19 @@ FALLBACK_SYMBOLS = {
 
 
 def _is_data_healthy(df: pd.DataFrame | None) -> bool:
-    """الشموع حية؟ لو أكتر من 50% من آخر 50 شمعة ميتة (high==low) = بايظة."""
-    if df is None or len(df) < 50:
+    """الشموع حية؟ الفحص بيتم على آخر الشموع الحديثة (6 ساعات) بس —
+    عشان شموع الويكاند/الساعة المقفولة القديمة ماتخلّيش بيانات جديدة حية تترفض.
+    لو مفيش شموع حديثة أصلًا → نرجع لفحص كامل ويترفض لو بايظ."""
+    if df is None or len(df) < 20:
         return False
-    tail = df.tail(50)
+    tail = df.tail(60)
+    try:
+        cutoff = tail["time"].iloc[-1] - pd.Timedelta(hours=6)
+        recent = tail[tail["time"] >= cutoff]
+        if len(recent) >= 10:
+            tail = recent
+    except Exception:
+        pass
     rng_ = (tail["high"] - tail["low"]).abs()
     dead = float((rng_ < 1e-12).mean())
     return dead < 0.5
