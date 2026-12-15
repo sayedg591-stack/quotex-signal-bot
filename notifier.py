@@ -320,11 +320,11 @@ def format_result(tr: dict, stats: dict | None = None,
 
     if stats:
         lines.append("┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅")
-        lines.append("📊 <b>الإحصائيات التراكمية</b>")
-        lines.append(f"  • إجمالي : {stats.get('total', 0)} صفقة")
+        lines.append("📊 <b>إحصائيات النهارده</b>")
+        lines.append(f"  • صفقات النهارده : {stats.get('total', 0)}")
         lines.append(f"  • ربح : {stats.get('wins', 0)}  |  خسارة : {stats.get('losses', 0)}  |  تعادل : {stats.get('draws', 0)}")
-        lines.append(f"  • نسبة النجاح : <b>{stats.get('winrate', 0)}%</b>")
-        lines.append(f"  • متوسط الحركة : {stats.get('avg_pct', 0):+.3f}%")
+        lines.append(f"  • نسبة نجاح النهارده : <b>{stats.get('winrate', 0)}%</b>")
+        lines.append(f"  • متوسط حركة النهارده : {stats.get('avg_pct', 0):+.3f}%")
 
     lines.append("")
     lines.append("🤖 البوت بيتعلم من كل صفقة — الأنماط الخاسرة بتتقفل تلقائياً")
@@ -384,15 +384,6 @@ def format_daily_summary(trades: list[dict], all_stats: dict | None = None,
         lines.append("")
         lines.append(f"⏳ صفقات لسه شغالة : {open_count}")
 
-    if all_stats and all_stats.get("total"):
-        lines += [
-            "",
-            "┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅",
-            "📊 <b>الإجمالي التراكمي</b>",
-            f"  • {all_stats['total']} صفقة | {all_stats['wins']} ربح | {all_stats.get('losses', 0)} خسارة",
-            f"  • نسبة النجاح الكلية : {all_stats.get('winrate', 0)}%",
-        ]
-
     lines += ["", "🌙 البوت هيقف لحد بكرة 12 الضهر — تصبح على خير"]
     return "\n".join(lines)
 
@@ -407,10 +398,11 @@ def format_heartbeat(active_pairs: int, open_count: int, stats: dict | None = No
         f"💓 <b>البوت شغال</b> — {hm}",
         f"👀 بيراقب {active_pairs} زوج | صفقات مفتوحة: {open_count}",
     ]
-    if stats and stats.get("total"):
-        line = f"📊 الإجمالي: {stats.get('total', 0)} صفقة — نسبة النجاح {stats.get('winrate', 0)}%"
-        if today_new is not None:
-            line += f" | النهارده: {today_new} جديدة"
-        lines.append(line)
+    if stats:
+        if stats.get("total"):
+            lines.append(f"📊 النهارده: {stats.get('wins', 0)} ربح | {stats.get('losses', 0)} خسارة "
+                         f"— نسبة {stats.get('winrate', 0)}%")
+        else:
+            lines.append("📊 النهارده: مفيش صفقات اتفتحت لسه")
     lines.append("⏰ شغال 12:00–8:00 م (مصر) — ملخص اليوم هيوصلك 8 بالليل")
     return "\n".join(lines)
