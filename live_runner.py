@@ -190,6 +190,47 @@ def _drain_finished(tg: dict, cfg: dict, rng: str) -> None:
         log(f"⚠️ تقييم نهاية العمل: {e}")
 
 
+def _maybe_session_banner(state: dict, tg: dict, cfg: dict, kind: str, n_pairs: int = 0) -> None:
+    """يافطة SESSION START (أول جلسة بعد12 الظهر) أو SESSION END (8 بالليل) — مرة واحدة في اليوم."""
+    from schedule_utils import _now
+    DAYS_AR = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+    MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+                 "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
+    sc = cfg.get("schedule", {})
+    now = _now(sc.get("timezone", "Africa/Cairo"))
+    day_key = now.strftime("%Y-%m-%d")
+    if state.get(f"_session_{kind}_day") == day_key:
+        return
+    day_lbl = f"{DAYS_AR[now.weekday()]} {now.day} {MONTHS_AR[now.month - 1]}"
+    hm = f"{now.hour % 12 or 12}:{now.minute:02d} {'ص' if now.hour < 12 else 'م'}"
+    if kind == "start":
+        txt = (
+            "┏━━━━━━━━━━━━━━━━┓\n"
+            "🟢 <b>S E S S I O N   S T A R T</b>\n"
+            "┗━━━━━━━━━━━━━━━━┛\n\n"
+            f"📅 {day_lbl} — {hm} (بتوقيت مصر)\n"
+            f"👀 البوت مركز على <b>{n_pairs} زوج فوركس</b>\n"
+            "🔔 الإشارات هتوصلك في آخر 30 ثانية من الشمعة\n"
+            "⚡ نتايج الصفقات بتتبعت لحظة انتهاها"
+        )
+    else:
+        st = tracker.stats()
+        oc = tracker.open_count()
+        txt = (
+            "┏━━━━━━━━━━━━━━━━┓\n"
+            "🔴 <b>S E S S I O N   E N D</b>\n"
+            "┗━━━━━━━━━━━━━━━━┛\n\n"
+            f"📅 {day_lbl} — {hm} (بتوقيت مصر)\n"
+            f"📊 إجمالي البوت: <b>{st['total']}</b> صفقة | نسبة النجاح <b>{st['winrate']}%</b>\n"
+            + (f"⏳ {oc} صفقة لسه مفتوحة — نتايجها هتوصل أول ما تخلص\n" if oc else "")
+            + "🌙 البوت وقف — بكرة12 الظهر نرجع تاني\n"
+            "💎 شكراً لمتابعتك"
+        )
+    ok = notifier.send_message(tg.get("token"), tg.get("chat_id"), txt)
+    state[f"_session_{kind}_day"] = day_key
+    log(f"{'🟢 يافطة بداية' if kind == 'start' else '🔴 يافطة نهاية'} الجلسة — {'✅' if ok else '❌'}")
+
+
 
 def _maybe_send_daily_summary(state: dict, cfg: dict) -> None:
     """يبعت ملخص اليوم مرة واحدة أول ما الساعة توصل 8 بالليل (نهاية وقت العمل)."""
@@ -259,14 +300,6 @@ def main() -> None:
     _sync_state_from_repo()
     state = load_state()
     pending: list = []   # إشارات مستنية الإرسال في آخر 30 ثانية من شمعة 5 دقائق
-    _banner_day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    if not args.dry_run and not args.once and state.get("_last_banner_day") != _banner_day:
-        notifier.send_message(tg["token"], tg["chat_id"],
-                              f"<b>🚀 البوت اشتغل (v3) — كل أزواج الفوركس</b>\n"
-                              f"بيراقب <b>{len(pairs)} زوج</b> فوركس حقيقي (بدون كريبتو)\n"
-                              f"الكسر بيتحسب على: ١د / ٥د / ١٥د / ٣٠د — والمدة بتتحدد حسب فريم الكسر\n"
-                              f"فلتر الجودة: سيولة محترمة + ربح ≥ {qcfg.get('min_payout_pct', 80)}%")
-        state["_last_banner_day"] = _banner_day
     log(f"LIVE v3 — {len(pairs)} زوج فوركس | فريمات {p['mtf']} | فلتر جودة مفتوح")
 
     # وضع الجلسة (GitHub Actions): لو برا وقت العمل → خروج فوري
@@ -277,6 +310,10 @@ def main() -> None:
             log(f"⏸ برا أوقات العمل ({why0}) — خروج فوري (وضع الجلسة)")
             if not args.dry_run:
                 _drain_finished(tg, cfg, rng)   # نقيّم أي صفقات خلصت قبل الخروج
+                try:
+                    _maybe_session_banner(state, tg, cfg, "end")   # 🔴 SESSION END
+                except Exception:
+                    pass
                 try:
                     _maybe_send_daily_summary(state, cfg)
                 except Exception:
@@ -306,6 +343,10 @@ def main() -> None:
                     pass
                 if not args.dry_run:
                     _drain_finished(tg, cfg, rng)      # نقيّم أي صفقات خلصت
+                    try:
+                        _maybe_session_banner(state, tg, cfg, "end")   # 🔴 SESSION END
+                    except Exception as e:
+                        log(f"⚠️ يافطة النهاية: {e}")
                 save_state(state)
                 _git_sync("end-of-day")
                 return
@@ -329,11 +370,52 @@ def main() -> None:
             log(f"▶️ دخل وقت العمل ({why}) — رجع للفحص")
             was_outside = False
 
+        # 🟢 يافطة بداية الجلسة (SESSION START — مرة واحدة يوميًا)
+        if not args.dry_run:
+            try:
+                _maybe_session_banner(state, tg, cfg, "start", len(pairs))
+            except Exception as e:
+                log(f"⚠️ يافطة البداية: {e}")
+
         # 📤 ببعت الإشارات المستنية في وقتها (آخر 30 ثانية من شمعة 5 دقائق)
         try:
             _flush_pending(pending, tg, cfg)
         except Exception as e:
             log(f"⚠️ إرسال إشارات مؤجلة: {e}")
+
+        # ---- متابعة الصفقات المفتوحة وإرسال النتائج (أول حاجة — فور انتهاء المدة) ----
+        if cfg.get("tracking", {}).get("enabled", True):
+            def fetch_for(pair_name):
+                return fetch_candles(pair_name, rng=rng)
+            try:
+                finished = tracker.update_trades(fetch_for)
+                st = tracker.stats()
+                for tr in finished:
+                    log(f"🏁 نتيجة {tr['pair']}: {tr['status']} ({tr.get('outcome_pct',0):+.3f}%) | نسبة النجاح الإجمالية {st['winrate']}%")
+                    loss_reasons, lesson, blocked = None, None, None
+                    if tr["status"] == "LOSS":
+                        # تشخيص أسباب الخسارة
+                        biases_now = None
+                        try:
+                            d = fetch_candles(tr["pair"], rng=rng)
+                            if d is not None and len(d) > 100:
+                                from strategy import biases_all
+                                cb = {tf: (d if tf==60 else resample(d, tf)) for tf in p["mtf"]}
+                                biases_now = biases_all(cb, p)
+                        except Exception:
+                            pass
+                        loss_reasons = learning.analyze_loss(tr, biases_now)
+                        lesson, blocked = learning.record_lesson(tr, loss_reasons, cfg)
+                        log(f"   📚 درس: {lesson} | محظور: {blocked[:2]}")
+                    elif tr["status"] == "WIN":
+                        learning.record_win(tr)
+                    txt = notifier.format_result(tr, st, loss_reasons, lesson, blocked)
+                    if args.dry_run:
+                        print("----"); print(notifier.strip_tags(txt)); print("----")
+                    else:
+                        notifier.send_message(tg["token"], tg["chat_id"], txt)
+            except Exception as e:
+                log(f"⚠️ متابعة الصفقات: {e}")
 
         active = 0
         for pair in pairs:
@@ -409,6 +491,20 @@ def main() -> None:
                     continue
                 else:
                     continue
+                # 🚫 منع التكرار: نفس الزوج + نفس الاتجاه خلال المدة المحددة (signal_cooldown_minutes)
+                if t == "SIGNAL":
+                    _cd = int(p.get("signal_cooldown_minutes", 30)) * 60
+                    _now_d = time.time()
+                    _recent = {k: v for k, v in (state.get("_recent_signals") or {}).items()
+                               if _now_d - v < _cd}
+                    _dkey = f"{ev['pair']}|{ev['direction']}"
+                    if _dkey in _recent:
+                        log(f"{pair} 🚫 إشارة مكررة ({ev['direction']} ~{ev['duration']}د) داخل {_cd // 60} دقيقة — اتجاهلت")
+                        state["_recent_signals"] = _recent
+                        continue
+                    _recent[_dkey] = _now_d
+                    state["_recent_signals"] = _recent
+
                 if args.dry_run:
                     print("----"); print(notifier.strip_tags(txt)); print("----")
                     if t == "SIGNAL":
@@ -425,40 +521,6 @@ def main() -> None:
                         log(f"{pair} ⏳ هتتبعت الإشارة {_t:%H:%M:%S} (آخر 30 ثانية من شمعة الـ5 دقايق)")
                     else:
                         log(f"{pair} ⏳ الإشارة جاهزة — هتتبعت في ثواني (جوه آخر 30 ثانية)")
-
-        # ---- متابعة الصفقات المفتوحة وإرسال النتائج ----
-        if cfg.get("tracking", {}).get("enabled", True):
-            def fetch_for(pair_name):
-                return fetch_candles(pair_name, rng=rng)
-            try:
-                finished = tracker.update_trades(fetch_for)
-                st = tracker.stats()
-                for tr in finished:
-                    log(f"🏁 نتيجة {tr['pair']}: {tr['status']} ({tr.get('outcome_pct',0):+.3f}%) | نسبة النجاح الإجمالية {st['winrate']}%")
-                    loss_reasons, lesson, blocked = None, None, None
-                    if tr["status"] == "LOSS":
-                        # تشخيص أسباب الخسارة
-                        biases_now = None
-                        try:
-                            d = fetch_candles(tr["pair"], rng=rng)
-                            if d is not None and len(d) > 100:
-                                from strategy import biases_all
-                                cb = {tf: (d if tf==60 else resample(d, tf)) for tf in p["mtf"]}
-                                biases_now = biases_all(cb, p)
-                        except Exception:
-                            pass
-                        loss_reasons = learning.analyze_loss(tr, biases_now)
-                        lesson, blocked = learning.record_lesson(tr, loss_reasons, cfg)
-                        log(f"   📚 درس: {lesson} | محظور: {blocked[:2]}")
-                    elif tr["status"] == "WIN":
-                        learning.record_win(tr)
-                    txt = notifier.format_result(tr, st, loss_reasons, lesson, blocked)
-                    if args.dry_run:
-                        print("----"); print(notifier.strip_tags(txt)); print("----")
-                    else:
-                        notifier.send_message(tg["token"], tg["chat_id"], txt)
-            except Exception as e:
-                log(f"⚠️ متابعة الصفقات: {e}")
 
         # 💓 نبضة حياة على تليجرام كل 30 دقيقة (مش في وضع الاختبار)
         if not args.dry_run:
@@ -500,11 +562,17 @@ def main() -> None:
                 state["_dirty_cycles"] = 0
         if args.once:
             return
-        # ننام لحد وقت إرسال أقرب إشارة مستنية (لو فاضل أقل من مدة الدورة)
+        # ننام لحد أقرب موعد مهم: إرسال إشارة مستنية أو انتهاء صفقة (نقعد4 ثواني بعد الانتهاء)
         sleep_s = float(loop_s)
         if pending:
-            sleep_s = max(1.0, min(sleep_s, min(i["send_at"] for i in pending) - time.time() + 0.3))
-        time.sleep(sleep_s)
+            sleep_s = min(sleep_s, max(1.0, min(i["send_at"] for i in pending) - time.time() + 0.3))
+        try:
+            _ne = tracker.next_expiry()
+            if _ne:
+                sleep_s = min(sleep_s, max(1.0, _ne - time.time() + 4))
+        except Exception:
+            pass
+        time.sleep(max(1.0, sleep_s))
 
 
 if __name__ == "__main__":
