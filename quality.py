@@ -50,14 +50,16 @@ def grade_signal(
         "room": 10, "liquidity": 10, "tf": 5,
     }
 
-    # 1) التطابق 4/4
+    # 1) التطابق: فريم الساعة و4 ساعات لازم يوافقوا (شرط) — باقي الفريمات مش شرط
     tf_dir = 1 if direction == "CALL" else -1
-    n_align = sum(1 for v in biases.values() if v == tf_dir)
-    if n_align == 4:
+    align_tfs = p.get("align_tfs") or []
+    hi_vals = [biases.get(tf) for tf in align_tfs if biases.get(tf) is not None]
+    hi_ok = (not align_tfs) or all(v == tf_dir for v in hi_vals)
+    if hi_ok:
         total += weights["alignment"]
-        reasons.append("تطابق 4/4 على كل الفريمات")
+        reasons.append("الفريمات العليا (ساعة/4ساعه) مع الاتجاه")
     else:
-        blockers.append(f"تطابق {n_align}/4 فقط")
+        blockers.append("الفريمات العليا مش متطابقة (ساعة/4ساعه)")
 
     # 2) قوة المنطقة
     t = zone.get("touches", 0)
