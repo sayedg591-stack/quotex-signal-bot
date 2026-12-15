@@ -767,10 +767,8 @@ def _make_signal(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, st: dict,
     if min_adx_v and adx_val < min_adx_v:
         qd.setdefault("blockers", []).append(
             f"ADX {adx_val:.0f} أقل من {min_adx_v:.0f} — ترند ضعيف")
-    min_wp_v = float(p.get("min_win_prob") or 0)
-    if min_wp_v and (win_prob or 0) < min_wp_v:
-        qd.setdefault("blockers", []).append(
-            f"احتمال الربح {int((win_prob or 0) * 100)}% أقل من {int(min_wp_v * 100)}%")
+    # min_win_prob متقف عليه: القياس ده مبيتنبأش بالربح (مجاله0.46-0.55)
+    # وعتبة0.58 كانت هتقفل83% من الإشارات — ADX شغال وده الكافي
     qd["passed"] = qd.get("score", 0) >= p.get("min_quality_score", 70) and not qd.get("blockers")
 
     # نماذج البرايس أكشن + علم نفس الشموع — زائد قوة للجودة (مش شرط دخول)
