@@ -121,17 +121,42 @@ def _flush_pending(pending: list, tg: dict, cfg: dict) -> None:
         if now - item["gen_at"] > 600:
             log(f"⏳ إشارة {ev['pair']} اتلغيت — فات وقتها قبل الإرسال")
             continue
-        # فحص سريع: السعر لسه جوه الصفقة؟ (لو كسر الستوب أثناء الانتظار مانبعتش)
+        # فحص السعر قبل الإرسال: الستوب + تأكيد الابتعاد عن نقطة الدخول
+        px = None
         try:
             dfx = fetch_candles(ev["pair"], rng=cfg.get("data", {}).get("yahoo_range", "5d"))
             if dfx is not None and len(dfx) > 10:
                 px = float(dfx["close"].iloc[-1])
-                if (ev["direction"] == "CALL" and px < ev["sl"]) or \
-                   (ev["direction"] == "PUT" and px > ev["sl"]):
-                    log(f"⛔ إشارة {ev['pair']} اتلغيت — السعر كسر الستوب قبل الإرسال ({px:.5f})")
-                    continue
         except Exception as e:
             log(f"⚠️ فحص إشارة مؤجلة {ev['pair']}: {e}")
+        if px is not None:
+            # 1) لو السعر كسر الستوب في الانتظار → مانبعتش
+            if (ev["direction"] == "CALL" and px < ev["sl"]) or \
+               (ev["direction"] == "PUT" and px > ev["sl"]):
+                log(f"⛔ إشارة {ev['pair']} اتلغيت — السعر كسر الستوب قبل الإرسال ({px:.5f})")
+                continue
+            # 2) لازم السعر يبعد عن نقطة الدخول لصالح الصفقة (ابتعاد ≥ 0.15 ATR افتراضيًا)
+            cf = cfg.get("signal_confirm", {})
+            atr1 = float(ev.get("atr1") or 0)
+            if cf.get("enabled", True) and atr1 > 0:
+                min_dist = float(cf.get("min_distance_atr", 0.15)) * atr1
+                dist = (px - ev["entry"]) if ev["direction"] == "CALL" else (ev["entry"] - px)
+                if dist < min_dist:
+                    # لسه عند/داخل نقطة الدخول → نستنى نافذة الـ5 دقائق الجاية
+                    if (now % 300) >= 270:
+                        item["send_at"] = now + float(cf.get("retry_seconds", 15))   # لسه جوه نفس النافذة
+                    else:
+                        item["send_at"] = _next_5m_boundary(now) - 30                 # نافذة الـ5 دقايق الجاية
+                    keep.append(item)
+                    log(f"⏳ {ev['pair']}: السعر لسه قرب نقطة الدخول (ابتعاد {dist:.5f} < {min_dist:.5f}) — نعيد المحاولة")
+                    continue
+                # 3) السعر ابتعد لصالحنا → سجّل الدخول بسعر الإرسال الحقيقي
+                ev["entry"] = px
+                risk = abs(px - ev["sl"])
+                if risk > 0:
+                    ev["rr"] = round(abs(ev["tp"] - px) / risk, 2)
+        elif cfg.get("signal_confirm", {}).get("enabled", True):
+            log(f"⚠️ {ev['pair']}: مقدرتش أتأكد من السعر — هنبعت الإشارة كمان")
         txt = notifier.format_signal_v4(ev)
         ok = notifier.send_message(tg.get("token"), tg.get("chat_id"), txt)
         if ok:
@@ -142,6 +167,27 @@ def _flush_pending(pending: list, tg: dict, cfg: dict) -> None:
         else:
             log(f"❌ فشل إرسال إشارة مؤجلة {ev['pair']}")
     pending[:] = keep
+
+
+def _drain_finished(tg: dict, cfg: dict, rng: str) -> None:
+    """تقيّم أي صفقات خلصت وقت الخروج ويبعت النتايج — عشان صفقات آخر النهار
+    ماتفضلش معلقة لحد جلسة بكرة (التقييم بيتم بسعر وقت الانتهاء التاريخي)."""
+    try:
+        finished = tracker.update_trades(lambda pn: fetch_candles(pn, rng=rng))
+        if not finished:
+            return
+        st = tracker.stats()
+        for tr in finished:
+            log(f"🏁 نتيجة (نهاية وقت العمل) {tr['pair']}: {tr['status']} ({tr.get('outcome_pct', 0):+.3f}%)")
+            if tr["status"] == "WIN":
+                try:
+                    learning.record_win(tr)
+                except Exception:
+                    pass
+            txt = notifier.format_result(tr, st)
+            notifier.send_message(tg.get("token"), tg.get("chat_id"), txt)
+    except Exception as e:
+        log(f"⚠️ تقييم نهاية العمل: {e}")
 
 
 
@@ -230,6 +276,7 @@ def main() -> None:
         if not in_window0:
             log(f"⏸ برا أوقات العمل ({why0}) — خروج فوري (وضع الجلسة)")
             if not args.dry_run:
+                _drain_finished(tg, cfg, rng)   # نقيّم أي صفقات خلصت قبل الخروج
                 try:
                     _maybe_send_daily_summary(state, cfg)
                 except Exception:
@@ -257,6 +304,8 @@ def main() -> None:
                     _flush_pending(pending, tg, cfg)   # نبعت أي إشارة لسه مستنية
                 except Exception:
                     pass
+                if not args.dry_run:
+                    _drain_finished(tg, cfg, rng)      # نقيّم أي صفقات خلصت
                 save_state(state)
                 _git_sync("end-of-day")
                 return
@@ -271,6 +320,8 @@ def main() -> None:
                 _flush_pending(pending, tg, cfg)       # نبعت أي إشارة لسه مستنية
             except Exception:
                 pass
+            if not args.dry_run:
+                _drain_finished(tg, cfg, rng)          # نقيّم أي صفقات خلصت
             save_state(state)
             _git_sync("max-minutes")
             return
@@ -364,19 +415,16 @@ def main() -> None:
                         tr = tracker.open_trade(ev)
                         _stamp_ctx(tr, ev)
                 else:
+                    # دايمًا نستنى نافذة آخر 30 ثانية من شمعة الـ5 دقائق
+                    # (أو نبعت في أقرب لوب لو إحنا جواها بالظبط) + تأكيد ابتعاد السعر
                     now_ts = time.time()
-                    send_at = _signal_send_at(now_ts)
-                    if send_at > now_ts:
-                        # لسه قبل آخر 30 ثانية من الشمعة → نستنى وقتها بالظبط
-                        pending.append({"ev": ev, "send_at": send_at, "gen_at": now_ts})
-                        _t = datetime.fromtimestamp(send_at, tz=timezone.utc) + timedelta(hours=2)
+                    send_at = max(_signal_send_at(now_ts), now_ts)
+                    pending.append({"ev": ev, "send_at": send_at, "gen_at": now_ts})
+                    _t = datetime.fromtimestamp(send_at, tz=timezone.utc) + timedelta(hours=2)
+                    if send_at > now_ts + 1:
                         log(f"{pair} ⏳ هتتبعت الإشارة {_t:%H:%M:%S} (آخر 30 ثانية من شمعة الـ5 دقايق)")
                     else:
-                        # إحنا جوه آخر 30 ثانية → ابعت فورًا
-                        ok = notifier.send_message(tg["token"], tg["chat_id"], txt)
-                        if ok and t == "SIGNAL":
-                            tr = tracker.open_trade(ev)
-                            _stamp_ctx(tr, ev)
+                        log(f"{pair} ⏳ الإشارة جاهزة — هتتبعت في ثواني (جوه آخر 30 ثانية)")
 
         # ---- متابعة الصفقات المفتوحة وإرسال النتائج ----
         if cfg.get("tracking", {}).get("enabled", True):
