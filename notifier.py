@@ -8,7 +8,7 @@ import requests
 
 API = "https://api.telegram.org/bot{token}/{method}"
 
-TF_AR = {60: "١د", 300: "٥د", 900: "١٥د", 1800: "٣٠د"}
+TF_AR = {60: "١د", 300: "٥د", 900: "١٥د", 1800: "٣٠د", 3600: "١س", 14400: "٤س"}
 BIAS_TXT = {1: "🟢", -1: "🔴", 0: "⚪"}
 
 
@@ -188,7 +188,6 @@ def format_signal_v4(ev: dict) -> str:
     reasons = q.get("reasons") or []
     reasons_lines = "\n".join(f"  • {r}" for r in reasons[:5]) if reasons else "  • —"
     stars = "⭐" * (3 if (q.get("score") or 0) >= 85 else 2 if (q.get("score") or 0) >= 72 else 1)
-    wp = int((ev.get("win_prob") or 0) * 100)
     _ct = candle_times(int(ev.get("duration") or 0))          # (شمعة الدخول, شمعة الانتهاء) UTC+2
 
     # نماذج البرايس أكشن وعلم نفس الشموع (زائد قوة — مش شرط دخول)
@@ -225,7 +224,6 @@ def format_signal_v4(ev: dict) -> str:
         f"{_breakout_lines(ev)}"
         f"┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅\n"
         f"📊 الجودة : <b>{q.get('score','?')}/100</b> {stars}\n"
-        f"🎯 احتمال الربح (سلوك الزوج التاريخي) : <b>{wp}%</b>\n"
         f"📐 تطابق الفريمات : {_biases_line(ev['biases'])}\n"
         f"⏰ <i>هبعتلك نتيجة الصفقة أول ما تخلص</i>"
     )
