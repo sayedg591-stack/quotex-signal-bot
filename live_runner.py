@@ -209,7 +209,7 @@ def _drain_finished(tg: dict, cfg: dict, rng: str) -> None:
         finished = tracker.update_trades(lambda pn: fetch_candles(pn, rng=rng))
         if not finished:
             return
-        st = tracker.stats()
+        st = tracker.stats_today(cfg.get("schedule", {}).get("timezone", "Africa/Cairo"))
         for tr in finished:
             log(f"🏁 نتيجة (نهاية وقت العمل) {tr['pair']}: {tr['status']} ({tr.get('outcome_pct', 0):+.3f}%)")
             if tr["status"] == "WIN":
@@ -247,14 +247,14 @@ def _maybe_session_banner(state: dict, tg: dict, cfg: dict, kind: str, n_pairs: 
             "⚡ نتايج الصفقات بتتبعت لحظة انتهاها"
         )
     else:
-        st = tracker.stats()
+        st = tracker.stats_today(sc.get("timezone", "Africa/Cairo"))
         oc = tracker.open_count()
         txt = (
             "┏━━━━━━━━━━━━━━━━┓\n"
             "🔴 <b>S E S S I O N   E N D</b>\n"
             "┗━━━━━━━━━━━━━━━━┛\n\n"
             f"📅 {day_lbl} — {hm} (بتوقيت مصر)\n"
-            f"📊 إجمالي البوت: <b>{st['total']}</b> صفقة | نسبة النجاح <b>{st['winrate']}%</b>\n"
+            f"📊 النهارده: <b>{st['total']}</b> صفقة | ربح <b>{st['wins']}</b> | خسارة <b>{st['losses']}</b> — نسبة <b>{st['winrate']}%</b>\n"
             + (f"⏳ {oc} صفقة لسه مفتوحة — نتايجها هتوصل أول ما تخلص\n" if oc else "")
             + "🌙 البوت وقف — بكرة12 الظهر نرجع تاني\n"
             "💎 شكراً لمتابعتك"
@@ -305,7 +305,7 @@ def _maybe_send_daily_summary(state: dict, cfg: dict) -> None:
         if d.strftime("%Y-%m-%d") == today_key:
             todays.append(t)
 
-    txt = notifier.format_daily_summary(todays, tracker.stats(), tracker.open_count(), now=now)
+    txt = notifier.format_daily_summary(todays, None, tracker.open_count(), now=now)
     ok = notifier.send_message(cfg["telegram"]["token"], cfg["telegram"]["chat_id"], txt)
     state["_last_summary_day"] = today_key
     log(f"📊 ملخص اليوم اتبعت ({len(todays)} صفقة) — {'✅' if ok else '❌ فشل'}")
@@ -474,9 +474,9 @@ def main() -> None:
                 return fetch_candles(pair_name, rng=rng)
             try:
                 finished = tracker.update_trades(fetch_for)
-                st = tracker.stats()
+                st = tracker.stats_today(cfg.get("schedule", {}).get("timezone", "Africa/Cairo"))
                 for tr in finished:
-                    log(f"🏁 نتيجة {tr['pair']}: {tr['status']} ({tr.get('outcome_pct',0):+.3f}%) | نسبة النجاح الإجمالية {st['winrate']}%")
+                    log(f"🏁 نتيجة {tr['pair']}: {tr['status']} ({tr.get('outcome_pct',0):+.3f}%) | نسبة نجاح النهارده {st['winrate']}%")
                     loss_reasons, lesson, blocked = None, None, None
                     if tr["status"] == "LOSS":
                         # تشخيص أسباب الخسارة
@@ -613,17 +613,9 @@ def main() -> None:
                 hb_every = cfg.get("heartbeat_minutes", 30) * 60
                 last_hb = state.get("_last_heartbeat", 0)
                 if time.time() - last_hb >= hb_every:
-                    # عدد الإشارات المفتوحة النهارده بس (مش الإجمالي)
-                    try:
-                        from schedule_utils import _now as _snow
-                        _start_ts = _snow(cfg.get("schedule", {}).get("timezone", "Africa/Cairo")) \
-                            .replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-                        _today_new = sum(1 for t in tracker.load_trades()
-                                         if t.get("opened_at", 0) >= _start_ts)
-                    except Exception:
-                        _today_new = None
-                    hb_txt = notifier.format_heartbeat(active, tracker.open_count(), tracker.stats(),
-                                                       today_new=_today_new)
+                    hb_txt = notifier.format_heartbeat(
+                        active, tracker.open_count(),
+                        tracker.stats_today(cfg.get("schedule", {}).get("timezone", "Africa/Cairo")))
                     notifier.send_message(tg["token"], tg["chat_id"], hb_txt)
                     state["_last_heartbeat"] = time.time()
                     log("💓 نبضة حياة اتبعتت على تليجرام")
