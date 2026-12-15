@@ -20,6 +20,7 @@ import pandas as pd
 from quality import grade_signal
 from breakout_verdict import assess_breakout
 import learning
+import price_action
 
 TF_LABELS = {60: "1د", 300: "5د", 900: "15د", 1800: "30د"}
 
@@ -744,19 +745,39 @@ def _make_signal(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, st: dict,
         biases=biases, quality_info=quality, p=p,
     )
 
+    # نماذج البرايس أكشن + علم نفس الشموع — زائد قوة للجودة (مش شرط دخول)
+    try:
+        pa = price_action.scan(df_tf, direction, p)
+    except Exception:
+        pa = {"bonus": 0, "findings": [], "against": []}
+    if pa.get("findings"):
+        bonus = min(int(pa.get("bonus", 0)), 12)
+        qd["score"] = int(min(100, qd.get("score", 0) + bonus))
+        s = qd["score"]
+        qd["grade"] = ("A+ ⭐⭐⭐ — فرصة استثنائية" if s >= 85 else
+                       "A ⭐⭐ — جودة عالية" if s >= 75 else
+                       "B+ — جيدة" if s >= 65 else
+                       "B — متوسطة" if s >= 55 else "C — ضعيفة")
+        # نفس معادلة الجودة: الدرجة + مفيش عوائق
+        qd["passed"] = qd["score"] >= p.get("min_quality_score", 70) and not qd.get("blockers")
+
     ev = {
         "type": "SIGNAL", "pair": pair, "direction": direction,
         "kind": st.get("kind", "zone"), "tl_kind": st.get("tl_kind"),
         "entry": entry, "sl": sl, "tp": tp, "rr": rr,
         "duration": duration, "break_tf": btf,
         "zone": {"top": st["zone_top"], "bottom": st["zone_bottom"], "touches": st["touches"]},
-        "notes": support, "warnings": warn, "rsi_note": rn,
+        "notes": support, "warnings": (warn or []) + list(pa.get("against", [])[:2]),
+        "rsi_note": rn,
         "score": score, "label": label, "biases": biases, "quality": quality,
         "quality_detail": qd,
         "qscore": qd["score"], "qgrade": qd["grade"],
         "breakout": bv,
         "win_prob": round(win_prob, 3),
         "adx": round(adx_val, 1),
+        "atr1": round(float(atr1), 8),
+        "pa": list(pa.get("findings", [])),
+        "pa_bonus": int(pa.get("bonus", 0) or 0),
     }
 
     # بصمة الإشارة للتعلّم من الأنماط
