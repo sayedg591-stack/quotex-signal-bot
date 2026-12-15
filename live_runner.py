@@ -528,7 +528,17 @@ def main() -> None:
                 hb_every = cfg.get("heartbeat_minutes", 30) * 60
                 last_hb = state.get("_last_heartbeat", 0)
                 if time.time() - last_hb >= hb_every:
-                    hb_txt = notifier.format_heartbeat(active, tracker.open_count(), tracker.stats())
+                    # عدد الإشارات المفتوحة النهارده بس (مش الإجمالي)
+                    try:
+                        from schedule_utils import _now as _snow
+                        _start_ts = _snow(cfg.get("schedule", {}).get("timezone", "Africa/Cairo")) \
+                            .replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+                        _today_new = sum(1 for t in tracker.load_trades()
+                                         if t.get("opened_at", 0) >= _start_ts)
+                    except Exception:
+                        _today_new = None
+                    hb_txt = notifier.format_heartbeat(active, tracker.open_count(), tracker.stats(),
+                                                       today_new=_today_new)
                     notifier.send_message(tg["token"], tg["chat_id"], hb_txt)
                     state["_last_heartbeat"] = time.time()
                     log("💓 نبضة حياة اتبعتت على تليجرام")
