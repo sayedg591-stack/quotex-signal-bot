@@ -3,7 +3,7 @@ name: Quotex Signal Bot
 on:
   schedule:
     # 12:00–20:00 القاهرة (UTC+2) = 10:00–18:00 UTC — أيام العمل فقط
-    # كل30 دقيقة بالظبط — أول جلسة12:00 ( SESSION START ) — re-registered
+    # كل30 دقيقة بالظبط — أول جلسة12:00 ( SESSION START )
     - cron: "0,30 10-17 * * 1-5"
     # جلسة أخيرة19:45 تغطي20:00 ( SESSION END + ملخص اليوم)
     - cron: "45 17 * * 1-5"
@@ -43,6 +43,7 @@ jobs:
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          BOT_PAT: ${{ secrets.BOT_PAT }}
         run: python live_runner.py --session --max-minutes 28
 
       - name: Save state (safety net)
