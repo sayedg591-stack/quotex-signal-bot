@@ -397,7 +397,8 @@ def format_daily_summary(trades: list[dict], all_stats: dict | None = None,
     return "\n".join(lines)
 
 
-def format_heartbeat(active_pairs: int, open_count: int, stats: dict | None = None) -> str:
+def format_heartbeat(active_pairs: int, open_count: int, stats: dict | None = None,
+                     today_new: int | None = None) -> str:
     """نبضة حياة — رسالة قصيرة كل فترة تقول إن البوت شغال."""
     from datetime import datetime, timezone, timedelta
     now = datetime.now(timezone.utc) + timedelta(hours=2)
@@ -407,6 +408,9 @@ def format_heartbeat(active_pairs: int, open_count: int, stats: dict | None = No
         f"👀 بيراقب {active_pairs} زوج | صفقات مفتوحة: {open_count}",
     ]
     if stats and stats.get("total"):
-        lines.append(f"📊 النهارده: {stats.get('total', 0)} صفقة — نسبة النجاح {stats.get('winrate', 0)}%")
+        line = f"📊 الإجمالي: {stats.get('total', 0)} صفقة — نسبة النجاح {stats.get('winrate', 0)}%"
+        if today_new is not None:
+            line += f" | النهارده: {today_new} جديدة"
+        lines.append(line)
     lines.append("⏰ شغال 12:00–8:00 م (مصر) — ملخص اليوم هيوصلك 8 بالليل")
     return "\n".join(lines)
