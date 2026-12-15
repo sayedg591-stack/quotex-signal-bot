@@ -117,3 +117,9 @@ def stats() -> dict:
 
 def open_count() -> int:
     return sum(1 for t in load_trades() if t["status"] == "OPEN")
+
+
+def next_expiry() -> float | None:
+    """أقرب وقت انتهاء لصفقة مفتوحة — عشان البوت يصحى ويقيّمها فورًا."""
+    xs = [t["expires_at"] for t in load_trades() if t.get("status") == "OPEN"]
+    return min(xs) if xs else None
