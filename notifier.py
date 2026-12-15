@@ -135,23 +135,6 @@ def _breakout_lines(ev: dict) -> str:
             f"{body}\n")
 
 
-def _analyst_line(ev: dict) -> str:
-    a = ev.get("independent")
-    if not a:
-        return ""
-    return (f"🔬 تحليل مستقل : {a['icon']} <b>{a['verdict']}</b>\n"
-            f"     📝 {a['text']}\n")
-
-
-def _ai_line(ev: dict) -> str:
-    rv = ev.get("ai_review")
-    if not rv:
-        return ""
-    conf = f" ({rv['confidence']}%)" if rv.get("confidence") else ""
-    return (f"🤖 رأي المراجع : {rv['icon']} <b>{rv['verdict']}</b>{conf}\n"
-            f"     💬 {rv['reason']}\n")
-
-
 # ---------- توقيت منصة كيوتكس (UTC+2) ----------
 PLATFORM_UTC_OFFSET_MIN = 120   # توقيت المنصة UTC+02:00
 
@@ -242,10 +225,8 @@ def format_signal_v4(ev: dict) -> str:
         f"{_breakout_lines(ev)}"
         f"┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅\n"
         f"📊 الجودة : <b>{q.get('score','?')}/100</b> {stars}\n"
-        f"🎲 احتمال النجاح التقديري : <b>{wp}%</b>\n"
+        f"🎯 احتمال الربح (سلوك الزوج التاريخي) : <b>{wp}%</b>\n"
         f"📐 تطابق الفريمات : {_biases_line(ev['biases'])}\n"
-        f"{_ai_line(ev)}"
-        f"{_analyst_line(ev)}\n"
         f"⏰ <i>هبعتلك نتيجة الصفقة أول ما تخلص</i>"
     )
 
