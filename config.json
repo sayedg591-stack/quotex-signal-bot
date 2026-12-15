@@ -1,13 +1,13 @@
 {
   "telegram": {
-    "token": "9103434566:AAGpuzKXCANfE3HlCtrZMsTXPMvK4aMcAJY",
+    "token": "",
     "chat_id": "997366234"
   },
   "data": {
     "source": "quotex",
     "quotex": {
-      "email": "maikhaled918273@gmail.com",
-      "password": "010011012",
+      "email": "",
+      "password": "",
       "lang": "en"
     },
     "max_pairs": 30,
@@ -154,16 +154,6 @@
       }
     ],
     "note": "الاثنين للجمعة من 12 الظهر لحد 8 بالليل بتوقيت مصر"
-  },
-  "ai_review": {
-    "enabled": true,
-    "mode": "local",
-    "api": {
-      "provider": "anthropic",
-      "api_key": "PUT_YOUR_API_KEY_HERE",
-      "model": "claude-sonnet-4-5"
-    },
-    "note": "local = مراجع قواعد مجاني | api = تحط مفتاحك وبيستدعي LLM (اختياري)"
   },
   "heartbeat_minutes": 30
 }
