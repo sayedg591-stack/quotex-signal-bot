@@ -692,7 +692,7 @@ def analyze_pair(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
                                 ps["break"] = None
                                 events.append({"type": "FILTERED", "pair": pair,
                                                "zone": {"id": st.get("id")},
-                                               "reason": "كسر كاذب 100%: " + " | ".join(
+                                               "reason": "كسر كاذب: " + " | ".join(
                                                    r.replace("✖ ", "") for r in bv.get("reasons", [])[:2]),
                                                "breakout": bv})
                             else:
