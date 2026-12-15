@@ -97,9 +97,12 @@ def pattern_keys(f: dict) -> list[str]:
 def describe_key(key: str) -> str:
     """وصف عربي مقروء للنمط."""
     parts = key.split("|")
-    tf = parts[0].replace("tf", "")
-    tf_min = f"{int(tf)//60}دقيقة" if tf.isdigit() else tf
-    out = [f"كسر على فريم {tf_min}"]
+    if parts[0].startswith("pair"):
+        out = [f"زوج {parts[0][4:]}"]
+    else:
+        tf = parts[0].replace("tf", "")
+        tf_min = f"{int(tf)//60}دقيقة" if tf.isdigit() else tf
+        out = [f"كسر على فريم {tf_min}"]
     for p in parts[1:]:
         if p.startswith("adx:"):
             out.append(f"ترند {p.split(':')[1]}")
