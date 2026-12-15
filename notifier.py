@@ -181,10 +181,8 @@ def candle_times(duration_min: int, ts: float | None = None) -> tuple[str, str]:
     from datetime import datetime, timezone, timedelta
 
     t = ts if ts is not None else time.time()
-    sec = t % 60
-    if sec > 1:
-        t = t + (60 - sec)
-    t = math.floor(t / 60) * 60
+    # أقرب شمعة 5 دقائق (الدخول على حد الشمعة — الإشارة بتوصلك في آخر 30 ثانية)
+    t = math.floor(t / 300 + 0.5) * 300
     end = t + duration_min * 60
     a = datetime.fromtimestamp(t, tz=timezone.utc) + timedelta(minutes=PLATFORM_UTC_OFFSET_MIN)
     b = datetime.fromtimestamp(end, tz=timezone.utc) + timedelta(minutes=PLATFORM_UTC_OFFSET_MIN)
