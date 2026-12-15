@@ -53,13 +53,16 @@ def grade_signal(
     # 1) التطابق: فريم الساعة و4 ساعات لازم يوافقوا (شرط) — باقي الفريمات مش شرط
     tf_dir = 1 if direction == "CALL" else -1
     align_tfs = p.get("align_tfs") or []
-    hi_vals = [biases.get(tf) for tf in align_tfs if biases.get(tf) is not None]
-    hi_ok = (not align_tfs) or all(v == tf_dir for v in hi_vals)
-    if hi_ok:
+    hi_vals = [biases.get(tf) for tf in align_tfs]
+    hi_present = [v for v in hi_vals if v is not None]
+    if align_tfs and len(hi_present) == len(hi_vals) and all(v == tf_dir for v in hi_present):
+        # الفريمات العليا كلها متاحة وكلها مع الاتجاه → نقطة كاملة
         total += weights["alignment"]
         reasons.append("الفريمات العليا (ساعة/4ساعه) مع الاتجاه")
-    else:
+    elif hi_present and any(v != tf_dir for v in hi_present):
+        # فريم من الساعة/4ساعه متاح ومعاكس → عائق
         blockers.append("الفريمات العليا مش متطابقة (ساعة/4ساعه)")
+    # لو البيانات ناقصة (None) → بدون نقاط بدون عائق — مبنكافئش افتراضيًا
 
     # 2) قوة المنطقة
     t = zone.get("touches", 0)
