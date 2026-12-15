@@ -762,6 +762,17 @@ def _make_signal(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, st: dict,
         biases=biases, quality_info=quality, p=p,
     )
 
+    # فلاتر الإعدادات اللي كانت متسجلة في الكود بدون تطبيق — دلوقتي شغالة:
+    min_adx_v = float(p.get("min_adx") or 0)
+    if min_adx_v and adx_val < min_adx_v:
+        qd.setdefault("blockers", []).append(
+            f"ADX {adx_val:.0f} أقل من {min_adx_v:.0f} — ترند ضعيف")
+    min_wp_v = float(p.get("min_win_prob") or 0)
+    if min_wp_v and (win_prob or 0) < min_wp_v:
+        qd.setdefault("blockers", []).append(
+            f"احتمال الربح {int((win_prob or 0) * 100)}% أقل من {int(min_wp_v * 100)}%")
+    qd["passed"] = qd.get("score", 0) >= p.get("min_quality_score", 70) and not qd.get("blockers")
+
     # نماذج البرايس أكشن + علم نفس الشموع — زائد قوة للجودة (مش شرط دخول)
     try:
         pa = price_action.scan(df_tf, direction, p)
