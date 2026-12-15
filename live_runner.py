@@ -15,8 +15,6 @@ from pathlib import Path
 import notifier
 import tracker
 import learning
-import ai_reviewer
-import analyst
 import pandas as pd
 from schedule_utils import allowed_now
 from data_feed import resample
@@ -552,23 +550,18 @@ def main() -> None:
             for ev in events:
                 t = ev["type"]
                 if t == "SIGNAL":
-                    # التحليل المستقل — قراءة منفصلة للشارت
+                    # دروس الخسارة: نمط اتعلّمنا إنه خاسر بعينة كافية → نمنعه
+                    # (check_lessons — دي اللي بتعمل "الأنماط الخاسرة بتتقفل تلقائياً")
                     try:
-                        cb = {tf: (df if tf==60 else resample(df, tf)) for tf in p["mtf"]}
-                        rd = analyst.independent_read(ev["pair"], ev["direction"], ev["entry"], cb)
-                        ev["independent"] = rd
-                        log(f"   🔬 تحليل مستقل: {rd['verdict']} ({rd['score']}%)")
+                        _lf = learning.features_from_signal(ev)
+                        _lb, _lr, _lw = learning.check_lessons(_lf, cfg.get("strategy", {}))
+                        if _lb:
+                            log(f"{pair} 🚫 نمط محظور من دروس الخسارة: {_lr}")
+                            continue
+                        if _lw:
+                            log(f"{pair} ⚠️ درس سابق: {_lw}")
                     except Exception as e:
-                        log(f"   ⚠️ المحلل: {str(e)[:80]}")
-
-                    # رأي المراجع الذكي (محلي أو API حسب الإعدادات)
-                    try:
-                        rv = ai_reviewer.review(ev, cfg)
-                        if rv:
-                            ev["ai_review"] = rv
-                            log(f"   🤖 المراجع: {rv['verdict']} — {rv['reason'][:60]}")
-                    except Exception as e:
-                        log(f"   ⚠️ المراجع: {str(e)[:80]}")
+                        log(f"   ⚠️ الدروس: {str(e)[:80]}")
 
                 if t == "BREAK":
                     log(f"{pair} ⚡ كسر {ev['direction']} على فريم {ev['break_tf']//60}د (لوج فقط)")
