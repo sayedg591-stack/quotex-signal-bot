@@ -208,6 +208,17 @@ def format_signal_v4(ev: dict) -> str:
     wp = int((ev.get("win_prob") or 0) * 100)
     _ct = candle_times(int(ev.get("duration") or 0))          # (شمعة الدخول, شمعة الانتهاء) UTC+2
 
+    # نماذج البرايس أكشن وعلم نفس الشموع (زائد قوة — مش شرط دخول)
+    pa = ev.get("pa") or []
+    if pa:
+        _pa_lines = "\n".join(f"  • {x}" for x in pa[:5])
+        _pa_bonus = ev.get("pa_bonus") or 0
+        pa_block = (f"🕯 <b>برايس أكشن وعلم نفس الشموع</b>"
+                    f"{' (+' + str(_pa_bonus) + ' نقطة جودة)' if _pa_bonus else ''}\n"
+                    f"{_pa_lines}\n\n")
+    else:
+        pa_block = ""
+
     return (
         f"┏━━━━━━━━━━━━━━━━━━━┓\n"
         f"   💎 <b>إشارة كيوتكس VIP</b> 💎\n"
@@ -227,6 +238,7 @@ def format_signal_v4(ev: dict) -> str:
         f"┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅\n"
         f"🧠 <b>أسباب الدخول</b>\n"
         f"{reasons_lines}\n\n"
+        f"{pa_block}"
         f"{_breakout_lines(ev)}"
         f"┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅\n"
         f"📊 الجودة : <b>{q.get('score','?')}/100</b> {stars}\n"
