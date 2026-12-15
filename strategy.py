@@ -22,7 +22,7 @@ from breakout_verdict import assess_breakout
 import learning
 import price_action
 
-TF_LABELS = {60: "1د", 300: "5د", 900: "15د", 1800: "30د"}
+TF_LABELS = {60: "1د", 300: "5د", 900: "15د", 1800: "30د", 3600: "1س", 14400: "4س"}
 
 
 # ------------------------------- مؤشرات -------------------------------
@@ -574,6 +574,24 @@ def _minute_atr(df1: pd.DataFrame, p: dict) -> float:
     return float(a) if a == a and a > 0 else 0.0
 
 
+def _align_bias(cbtf: dict, biases: dict, tf: int, p: dict):
+    """اتجاه فريم التطابق المطلوب (ساعة/4ساعه) — بيتحسب مرة ويتسجل في الحالة.
+    بيرجع None لو البيانات ناقصة (مش متاح ≠ رفض — بنكمل ساعتها)."""
+    if tf in biases:
+        return biases[tf]
+    try:
+        from data_feed import resample
+        df_hi = resample(cbtf[60], tf)
+        if len(df_hi) < 24:
+            biases[tf] = None
+        else:
+            cbtf[tf] = df_hi
+            biases[tf] = trend_bias(df_hi, p, tf)
+    except Exception:
+        biases[tf] = None
+    return biases[tf]
+
+
 def analyze_pair(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
                  quality: dict | None = None) -> tuple[list[dict], dict]:
     """الدورة الكاملة لزوج واحد. cbtf = {فريم: شموع}.
@@ -587,8 +605,6 @@ def analyze_pair(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
 
     now = time.time()
     biases = biases_all(cbtf, p)
-    vals = list(biases.values())
-    opposite = (1 in vals) and (-1 in vals)
 
     # ---------- كسر جديد؟ (فحص كل الفريمات: مناطق أفقية + خطوط ترند) ----------
     if not ps.get("break"):
@@ -599,13 +615,8 @@ def analyze_pair(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
         breaks.sort(key=lambda x: -x["tf"])
         for b in breaks:
             tf_dir = 1 if b["direction"] == "CALL" else -1
-            # فريم عاكس = إلغاء حتى التنبيه
-            if opposite:
-                continue
-            core = [biases.get(60, 0), biases.get(300, 0), biases.get(900, 0)]
-            core_agree = sum(1 for x in core if x == tf_dir) >= p.get("core_agree_min", 2)
-            if not core_agree:
-                continue
+            # (شرطا "فريم عاكس" و"الفريمات الأساسية" اتشالوا — شرط التطابق بقى
+            #  فريم الساعة + 4 ساعات وقت الإشارة فقط، وباقي الفريمات مش شرط)
             is_tl = b.get("kind") == "trendline"
             zone_info = b["zone"] if "zone" in b else {
                 "top": b["line_price"], "bottom": b["line_price"],
@@ -659,13 +670,19 @@ def analyze_pair(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
                         res = check_retest(df_tf, st, p)
                     tf_dir = 1 if st["direction"] == "CALL" else -1
                     if res == "RETEST":
-                        # تأكيد الاتجاه على كل الفريمات وقت الدخول
-                        aligned = all(v == tf_dir for v in vals)
-                        if not aligned:
+                        # شرط التطابق الجديد: فريم الساعة و4 ساعات لازم يوافقوا
+                        # اتجاه الإشارة — باقي الفريمات (1/5/15/30) مش شرط
+                        align_fail = False
+                        for atf in (p.get("align_tfs") or []):
+                            ab = _align_bias(cbtf, biases, atf, p)
+                            if ab is not None and ab != tf_dir:
+                                align_fail = True
+                                break
+                        if align_fail:
                             _consume(ps, st, p)
                             ps["break"] = None
                             events.append({"type": "CANCELED", "pair": pair,
-                                           "why": "الفريمات مش متطابقة 4/4 وقت إعادة الاختبار"})
+                                           "why": "الفريمات العليا مش متطابقة — الساعة/4ساعه لازم مع اتجاه الإشارة"})
                         else:
                             bv = assess_breakout(direction=st["direction"], break_tf=btf,
                                                  st=st, df_tf=df_tf, df1=cbtf[60],
