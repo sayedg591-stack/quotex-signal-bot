@@ -44,7 +44,7 @@ def assess_breakout(*, direction: str, break_tf: int, st: dict,
     from strategy import adx, atr, ema, rsi
 
     if df_tf is None or len(df_tf) < 30:
-        return {"verdict": "false", "label": "⚠️ كسر كاذب 100%",
+        return {"verdict": "false", "label": "⚠️ كسر كاذب",
                 "reasons": ["✖ بيانات غير كافية للحكم — رفض احتياطي"],
                 "net": -99, "n_real": 0, "n_fake": 1}
 
@@ -349,7 +349,7 @@ def assess_breakout(*, direction: str, break_tf: int, st: dict,
     is_real = (net >= 4) and (len(vetoes) == 0)
 
     verdict = "real" if is_real else "false"
-    label = "✅ كسر حقيقي 100%" if is_real else "❌ كسر كاذب 100%"
+    label = "✅ كسر حقيقي" if is_real else "❌ كسر كاذب"
 
     # أفضل الأسباب: الفيتو أولاً ثم الأعلى وزناً — نعرض 6
     if not is_real:
