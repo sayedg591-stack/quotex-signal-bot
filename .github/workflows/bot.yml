@@ -3,7 +3,7 @@ name: Quotex Signal Bot
 on:
   schedule:
     # 12:00–20:00 القاهرة (UTC+2) = 10:00–18:00 UTC — أيام العمل فقط
-    # كل30 دقيقة بالظبط — أول جلسة12:00 ( SESSION START )
+    # كل30 دقيقة بالظبط — أول جلسة12:00 ( SESSION START ) — re-registered
     - cron: "0,30 10-17 * * 1-5"
     # جلسة أخيرة19:45 تغطي20:00 ( SESSION END + ملخص اليوم)
     - cron: "45 17 * * 1-5"
