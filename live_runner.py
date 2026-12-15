@@ -278,6 +278,33 @@ def _maybe_send_daily_summary(state: dict, cfg: dict) -> None:
     log(f"📊 ملخص اليوم اتبعت ({len(todays)} صفقة) — {'✅' if ok else '❌ فشل'}")
 
 
+def _dispatch_successor() -> bool:
+    """يجدول تشغيل تاني يبدأ بعد ما الجلسة دي تقفل — سلسلة متواصلة من غير أي تدخل خارجي.
+    (GitHub بيسمح بـ run معلّق واحد بس في الطابور — عشان كده كل جلسة بتجدول اللي بعدها
+    قبل ما تقفل، والجديدة بتبدأ أول ما القديمة تقفل.)"""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return False
+    token = os.environ.get("BOT_PAT")
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    if not token or not repo:
+        log("⚠️ BOT_PAT مش متاح — مفيش جدولة تلقائية للجلسة الجاية")
+        return False
+    try:
+        import urllib.request
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{repo}/actions/workflows/bot.yml/dispatches",
+            data=b'{"ref":"main"}', method="POST",
+            headers={"Authorization": f"Bearer {token}",
+                     "Accept": "application/vnd.github+json",
+                     "Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=20).read()
+        log("🔗 جدولت الجلسة الجاية تلقائيًا (سلسلة مستمرة)")
+        return True
+    except Exception as e:
+        log(f"⚠️ فشل جدولة الجلسة الجاية: {e}")
+        return False
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", action="store_true")
@@ -307,9 +334,18 @@ def main() -> None:
     if args.session:
         in_window0, why0 = allowed_now(cfg.get("schedule", {}))
         if not in_window0:
-            log(f"⏸ برا أوقات العمل ({why0}) — خروج فوري (وضع الجلسة)")
-            if not args.dry_run:
-                _drain_finished(tg, cfg, rng)   # نقيّم أي صفقات خلصت قبل الخروج
+            if args.dry_run:
+                save_state(state)
+                return
+            from schedule_utils import _now as _snow
+            _tz = cfg.get("schedule", {}).get("timezone", "Africa/Cairo")
+            _today_key = _snow(_tz).strftime("%Y-%m-%d")
+            _opened_today = state.get("_session_start_day") == _today_key
+            _ended_today = state.get("_session_end_day") == _today_key
+            if _opened_today and not _ended_today:
+                # الجلسة افتتحت النهارده وبقت برا الوقت → ننهيها (يافطة + ملخص + نتايج)
+                log(f"⏸ برا أوقات العمل ({why0}) — إنهاء جلسة النهارده")
+                _drain_finished(tg, cfg, rng)
                 try:
                     _maybe_session_banner(state, tg, cfg, "end")   # 🔴 SESSION END
                 except Exception:
@@ -318,8 +354,19 @@ def main() -> None:
                     _maybe_send_daily_summary(state, cfg)
                 except Exception:
                     pass
-            save_state(state)
-            return
+                save_state(state)
+                _git_sync("end-of-day")
+                _dispatch_successor()   # 🔗 الجلسة الجاية في الطابور قبل ما نقفل
+                return
+            # مافيش جلسة لسه (يوم جديد/نهاية أسبوع) أو انتهت خلاص → نستنى لحد ما تفتح
+            log(f"⏸ برا أوقات العمل ({why0}) — هستنى لحد ما تفتح الجلسة (وضع السلسلة)")
+            while True:
+                in_w, _w = allowed_now(cfg.get("schedule", {}))
+                if in_w:
+                    break
+                time.sleep(60)
+            session_start = time.time()   # عدّ الجلسة من لحظة الفتح
+            log("▶️ فتحت الجلسة — بدأ الفحص")
 
     was_outside = False
     _last_tick = None
@@ -349,6 +396,7 @@ def main() -> None:
                         log(f"⚠️ يافطة النهاية: {e}")
                 save_state(state)
                 _git_sync("end-of-day")
+                _dispatch_successor()   # 🔗 الجلسة الجاية في الطابور قبل ما نقفل
                 return
             if not was_outside:
                 log(f"⏸ برا أوقات العمل — البوت في وضع انتظار ({why})")
@@ -365,6 +413,7 @@ def main() -> None:
                 _drain_finished(tg, cfg, rng)          # نقيّم أي صفقات خلصت
             save_state(state)
             _git_sync("max-minutes")
+            _dispatch_successor()   # 🔗 الجلسة الجاية في الطابور قبل ما نقفل
             return
         if was_outside:
             log(f"▶️ دخل وقت العمل ({why}) — رجع للفحص")
