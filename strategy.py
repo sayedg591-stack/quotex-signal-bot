@@ -515,7 +515,10 @@ def estimate_duration_v2(df1: pd.DataFrame, break_tf: int, p: dict) -> int:
         elif ratio < 0.8:    # هدوء → وقت أقصر
             lo, hi = max(5, lo - 2), max(8, hi - 3)
     est = (lo + hi) // 2
-    return int(min(max(est, p["min_duration"]), p["max_duration"]))
+    est = int(min(max(est, p["min_duration"]), p["max_duration"]))
+    # شموع 5 دقائق كاملة بس: 5/10/15/20/25/30 (مش 9-14-19)
+    est = int(round(est / 5.0)) * 5
+    return int(max(5, min(int(p["max_duration"]), est)))
 
 
 def estimate_win_probability(df1: pd.DataFrame, direction: str, duration_min: int) -> tuple[float, float, float]:
