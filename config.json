@@ -1,7 +1,7 @@
 {
   "telegram": {
-    "token": "PUT_YOUR_TOKEN_IN_GITHUB_SECRETS",
-    "chat_id": "PUT_YOUR_CHAT_ID_IN_GITHUB_SECRETS"
+    "token": "9103434566:AAGpuzKXCANfE3HlCtrZMsTXPMvK4aMcAJY",
+    "chat_id": "997366234"
   },
   "data": {
     "source": "quotex",
@@ -41,6 +41,12 @@
     "min_activity": 0.45,
     "min_volume_pips": 1.0,
     "note": "payout بيتطبق على نسخة المنصة (pyquotex). في نسخة الأسعار العالمية الفلتر بيعتمد على السيولة الفعلية."
+  },
+  "signal_confirm": {
+    "enabled": true,
+    "min_distance_atr": 0.15,
+    "retry_seconds": 15,
+    "note": "الإشارة ما تتبعثش لحد ما السعر يبعد عن نقطة الدخول لصالح الصفقة (0.15 ATR) — والدخول بيتسجل بسعر وقت الإرسال الفعلي"
   },
   "scan": {
     "loop_seconds": 30
