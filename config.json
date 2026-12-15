@@ -12,7 +12,7 @@
     },
     "max_pairs": 30,
     "candles_1m": 7200,
-    "yahoo_range": "5d"
+    "yahoo_range": "6d"
   },
   "pairs": {
     "forex_only": true,
