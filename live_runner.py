@@ -78,6 +78,20 @@ def _git_sync(tag: str) -> None:
         log(f"⚠️ git sync: {e}")
 
 
+def _wait_pending_signals(pending: list, tg: dict, cfg: dict, max_wait: int = 300) -> None:
+    """قبل الخروج: نستنى الإشارات المستنية توصل وقتها (آخر30 ثانية من الشمعة)
+    عشان ما تضيعش مع نهاية الجلسة."""
+    if not pending:
+        return
+    deadline = time.time() + max_wait
+    while pending and time.time() < deadline:
+        _flush_pending(pending, tg, cfg)
+        if pending:
+            time.sleep(3)
+    if pending:
+        log(f"⚠️ {len(pending)} إشارة لسه مستنية بعد انتهاء وقت الانتظار — اتهملت")
+
+
 def _wait_imminent_expiry(max_wait: int = 240) -> None:
     """لو في صفقة هتخلص خلال كام دقيقة — نستنى ونقيّمها هنا قبل الخروج،
     عشان النتيجة ما تضيعش مع تسليم الحالة للجلسة الجاية."""
@@ -378,6 +392,7 @@ def main() -> None:
             if _opened_today and not _ended_today:
                 # الجلسة افتتحت النهارده وبقت برا الوقت → ننهيها (يافطة + ملخص + نتايج)
                 log(f"⏸ برا أوقات العمل ({why0}) — إنهاء جلسة النهارده")
+                _wait_pending_signals(pending, tg, cfg) # نبعت المستني قبل ما نقفل
                 _wait_imminent_expiry()                # نستنى الصفقات القريبة من الانتهاء
                 _drain_finished(tg, cfg, rng)
                 try:
@@ -423,6 +438,7 @@ def main() -> None:
                 except Exception:
                     pass
                 if not args.dry_run:
+                    _wait_pending_signals(pending, tg, cfg)  # نبعت المستني قبل ما نقفل
                     _wait_imminent_expiry()            # نستنى الصفقات القريبة من الانتهاء
                     _drain_finished(tg, cfg, rng)      # نقيّم أي صفقات خلصت
                     try:
@@ -445,6 +461,7 @@ def main() -> None:
             except Exception:
                 pass
             if not args.dry_run:
+                _wait_pending_signals(pending, tg, cfg) # نبعت المستني قبل ما نقفل
                 _wait_imminent_expiry()                # نستنى الصفقات القريبة من الانتهاء
                 _drain_finished(tg, cfg, rng)          # نقيّم أي صفقات خلصت
             save_state(state)
@@ -505,7 +522,7 @@ def main() -> None:
         active = 0
         for pair in pairs:
             df = fetch_candles(pair, rng=rng)
-            time.sleep(0.35)   # تأخير لطيف بين الأزواج (Yahoo rate limit)
+            time.sleep(0.3)    # تأخير لطيف بين الأزواج (Yahoo rate limit)
             if df is None or len(df) < 120:
                 continue
             age = time.time() - df["time"].iloc[-1].timestamp()
