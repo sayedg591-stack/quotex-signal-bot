@@ -1144,5 +1144,45 @@
   "closed_at": 1797338390.1878877,
   "close_price": 1.0773999691009521,
   "outcome_pct": -0.051
+ },
+ {
+  "id": 1797339879733,
+  "pair": "EURCAD",
+  "direction": "PUT",
+  "entry": 1.548490047454834,
+  "sl": 1.549021910366259,
+  "tp": 1.5478787349399767,
+  "rr": 1.15,
+  "break_tf": 1800,
+  "duration_min": 25,
+  "opened_at": 1797339879.7335362,
+  "expires_at": 1797341379.7335365,
+  "status": "OPEN",
+  "score": 100,
+  "grade": "A+ \u2b50\u2b50\u2b50 \u2014 \u0641\u0631\u0635\u0629 \u0627\u0633\u062a\u062b\u0646\u0627\u0626\u064a\u0629",
+  "win_prob": 0.488,
+  "max_fav": null,
+  "max_adv": null,
+  "ctx": {
+   "adx": 11.5,
+   "rsi5": 37.417435399881036,
+   "qscore": 100,
+   "hour": 13,
+   "win_prob": 0.488
+  },
+  "features": {
+   "pair": "EURCAD",
+   "direction": "PUT",
+   "break_tf": 1800,
+   "adx": 11.5,
+   "adx_band": "\u0636\u0639\u064a\u0641",
+   "rsi5": 37.417435399881036,
+   "rsi_band": "\u0636\u0639\u064a\u0641",
+   "qscore": 100,
+   "win_prob": 0.488,
+   "touches": 7,
+   "session": "\u0644\u0646\u062f\u0646+\u0646\u064a\u0648\u064a\u0648\u0631\u0643",
+   "hour": 13
+  }
  }
 ]
