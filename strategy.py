@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime, timezone
 
 import pandas as pd
 from quality import grade_signal
@@ -615,8 +616,7 @@ def analyze_pair(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
         breaks.sort(key=lambda x: -x["tf"])
         for b in breaks:
             tf_dir = 1 if b["direction"] == "CALL" else -1
-            # (شرطا "فريم عاكس" و"الفريمات الأساسية" اتشالوا — شرط التطابق بقى
-            #  فريم الساعة + 4 ساعات وقت الإشارة فقط، وباقي الفريمات مش شرط)
+            # شرط التطابق: كل الفريمات من1د ل4س لازم تتوافق مع الإشارة وقت التأكيد
             is_tl = b.get("kind") == "trendline"
             zone_info = b["zone"] if "zone" in b else {
                 "top": b["line_price"], "bottom": b["line_price"],
@@ -670,19 +670,19 @@ def analyze_pair(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
                         res = check_retest(df_tf, st, p)
                     tf_dir = 1 if st["direction"] == "CALL" else -1
                     if res == "RETEST":
-                        # شرط التطابق الجديد: فريم الساعة و4 ساعات لازم يوافقوا
-                        # اتجاه الإشارة — باقي الفريمات (1/5/15/30) مش شرط
+                        # شرط التطابق: كل الفريمات من1د ل4س لازم يوافقوا الإشارة
+                        # (بيانات ناقصة على أي فريم = ما اتأكدناش → بنرفض)
                         align_fail = False
                         for atf in (p.get("align_tfs") or []):
                             ab = _align_bias(cbtf, biases, atf, p)
-                            if ab is not None and ab != tf_dir:
+                            if ab != tf_dir:
                                 align_fail = True
                                 break
                         if align_fail:
                             _consume(ps, st, p)
                             ps["break"] = None
                             events.append({"type": "CANCELED", "pair": pair,
-                                           "why": "الفريمات العليا مش متطابقة — الساعة/4ساعه لازم مع اتجاه الإشارة"})
+                                           "why": "كل الفريمات (1د→4س) لازم مع اتجاه الإشارة"})
                         else:
                             bv = assess_breakout(direction=st["direction"], break_tf=btf,
                                                  st=st, df_tf=df_tf, df1=cbtf[60],
@@ -767,6 +767,12 @@ def _make_signal(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, st: dict,
     if min_adx_v and adx_val < min_adx_v:
         qd.setdefault("blockers", []).append(
             f"ADX {adx_val:.0f} أقل من {min_adx_v:.0f} — ترند ضعيف")
+    # نافذة الضعف12-15 UTC (14-17 القاهرة): تاريخيًا44% فوز فقط — دخول جديد ممنوع
+    _bh = p.get("blocked_hours_utc") or []
+    _hu = datetime.now(timezone.utc).hour
+    if _hu in _bh:
+        qd.setdefault("blockers", []).append(
+            f"الساعة {_hu}:00 UTC نافذة ضعف — دخول جديد ممنوع (14:00-17:00 القاهرة)")
     # min_win_prob متقف عليه: القياس ده مبيتنبأش بالربح (مجاله0.46-0.55)
     # وعتبة0.58 كانت هتقفل83% من الإشارات — ADX شغال وده الكافي
     qd["passed"] = qd.get("score", 0) >= p.get("min_quality_score", 70) and not qd.get("blockers")
