@@ -50,19 +50,15 @@ def grade_signal(
         "room": 10, "liquidity": 10, "tf": 5,
     }
 
-    # 1) التطابق: فريم الساعة و4 ساعات لازم يوافقوا (شرط) — باقي الفريمات مش شرط
+    # 1) التطابق: كل الفريمات من1د ل4س لازم يوافقوا الإشارة (شرط)
     tf_dir = 1 if direction == "CALL" else -1
     align_tfs = p.get("align_tfs") or []
-    hi_vals = [biases.get(tf) for tf in align_tfs]
-    hi_present = [v for v in hi_vals if v is not None]
-    if align_tfs and len(hi_present) == len(hi_vals) and all(v == tf_dir for v in hi_present):
-        # الفريمات العليا كلها متاحة وكلها مع الاتجاه → نقطة كاملة
+    if align_tfs and all(biases.get(tf) == tf_dir for tf in align_tfs):
         total += weights["alignment"]
-        reasons.append("الفريمات العليا (ساعة/4ساعه) مع الاتجاه")
-    elif hi_present and any(v != tf_dir for v in hi_present):
-        # فريم من الساعة/4ساعه متاح ومعاكس → عائق
-        blockers.append("الفريمات العليا مش متطابقة (ساعة/4ساعه)")
-    # لو البيانات ناقصة (None) → بدون نقاط بدون عائق — مبنكافئش افتراضيًا
+        reasons.append("كل الفريمات (1د→4س) مع الاتجاه")
+    elif align_tfs:
+        # أي فريم معاكس أو بيانات ناقصة → عائق (مافيش افتراض موافقة)
+        blockers.append("كل الفريمات (1د→4س) لازم تتوافق مع الاتجاه")
 
     # 2) قوة المنطقة
     t = zone.get("touches", 0)
