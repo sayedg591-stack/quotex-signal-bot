@@ -616,7 +616,7 @@ def analyze_pair(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
         breaks.sort(key=lambda x: -x["tf"])
         for b in breaks:
             tf_dir = 1 if b["direction"] == "CALL" else -1
-            # شرط التطابق: كل الفريمات من1د ل4س لازم تتوافق مع الإشارة وقت التأكيد
+            # شرط التطابق: كل الفريمات من5د ل4س لازم تتوافق مع الإشارة وقت التأكيد
             is_tl = b.get("kind") == "trendline"
             zone_info = b["zone"] if "zone" in b else {
                 "top": b["line_price"], "bottom": b["line_price"],
@@ -670,7 +670,7 @@ def analyze_pair(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
                         res = check_retest(df_tf, st, p)
                     tf_dir = 1 if st["direction"] == "CALL" else -1
                     if res == "RETEST":
-                        # شرط التطابق: كل الفريمات من1د ل4س لازم يوافقوا الإشارة
+                        # شرط التطابق: كل الفريمات من5د ل4س لازم يوافقوا الإشارة
                         # (بيانات ناقصة على أي فريم = ما اتأكدناش → بنرفض)
                         align_fail = False
                         for atf in (p.get("align_tfs") or []):
@@ -682,7 +682,7 @@ def analyze_pair(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
                             _consume(ps, st, p)
                             ps["break"] = None
                             events.append({"type": "CANCELED", "pair": pair,
-                                           "why": "كل الفريمات (1د→4س) لازم مع اتجاه الإشارة"})
+                                           "why": "كل الفريمات (5د→4س) لازم مع اتجاه الإشارة"})
                         else:
                             bv = assess_breakout(direction=st["direction"], break_tf=btf,
                                                  st=st, df_tf=df_tf, df1=cbtf[60],
