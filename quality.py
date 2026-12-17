@@ -50,15 +50,15 @@ def grade_signal(
         "room": 10, "liquidity": 10, "tf": 5,
     }
 
-    # 1) التطابق: كل الفريمات من1د ل4س لازم يوافقوا الإشارة (شرط)
+    # 1) التطابق: كل الفريمات من5د ل4س لازم يوافقوا الإشارة (شرط)
     tf_dir = 1 if direction == "CALL" else -1
     align_tfs = p.get("align_tfs") or []
     if align_tfs and all(biases.get(tf) == tf_dir for tf in align_tfs):
         total += weights["alignment"]
-        reasons.append("كل الفريمات (1د→4س) مع الاتجاه")
+        reasons.append("كل الفريمات (5د→4س) مع الاتجاه")
     elif align_tfs:
         # أي فريم معاكس أو بيانات ناقصة → عائق (مافيش افتراض موافقة)
-        blockers.append("كل الفريمات (1د→4س) لازم تتوافق مع الاتجاه")
+        blockers.append("كل الفريمات (5د→4س) لازم تتوافق مع الاتجاه")
 
     # 2) قوة المنطقة
     t = zone.get("touches", 0)
