@@ -1,4 +1,4 @@
-"""
+"""   
 إرسال الإشارات على تليجرام — v3
 """
 from __future__ import annotations
