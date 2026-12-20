@@ -15,6 +15,10 @@ from pathlib import Path
 import notifier
 import tracker
 import learning
+import shadow
+import exposure
+import pullback
+import stats_honest
 import pandas as pd
 from schedule_utils import allowed_now
 from data_feed import resample
@@ -33,7 +37,7 @@ def _sync_state_from_repo() -> None:
         return
     import shutil
     (ROOT / "logs").mkdir(exist_ok=True)
-    for name in ("live_state.json", "trades.json", "lessons.json"):
+    for name in ("live_state.json", "trades.json", "lessons.json", "shadow_trades.json"):
         src_f = sdir / name
         dst_f = ROOT / "logs" / name
         if src_f.exists():
@@ -138,7 +142,7 @@ def _stamp_ctx(tr: dict, ev: dict) -> None:
         "adx": ev.get("adx"),
         "rsi5": qd.get("rsi5"),
         "qscore": ev.get("qscore"),
-        "hour": f.get("hour"),
+        "hour": f.get("hour", ev.get("hour_utc")),
         "win_prob": ev.get("win_prob"),
     }
     tr["features"] = f
@@ -204,7 +208,10 @@ def _flush_pending(pending: list, tg: dict, cfg: dict) -> None:
             # 2) لازم السعر يبعد عن نقطة الدخول لصالح الصفقة (ابتعاد ≥ 0.15 ATR افتراضيًا)
             cf = cfg.get("signal_confirm", {})
             atr1 = float(ev.get("atr1") or 0)
-            if cf.get("enabled", True) and atr1 > 0:
+            if ev.get("kind") == "pullback":
+                if px is not None:
+                    ev["entry"] = px            # الدخول بسعر الإرسال الفعلي (مفيش انتظار تأكيد ابتعاد)
+            elif cf.get("enabled", True) and atr1 > 0:
                 min_dist = float(cf.get("min_distance_atr", 0.15)) * atr1
                 dist = (px - ev["entry"]) if ev["direction"] == "CALL" else (ev["entry"] - px)
                 if dist < min_dist:
@@ -355,7 +362,15 @@ def _maybe_send_daily_summary(state: dict, cfg: dict) -> None:
         if d.strftime("%Y-%m-%d") == today_key:
             todays.append(t)
 
-    txt = notifier.format_daily_summary(todays, None, tracker.open_count(), now=now)
+    extra: list = []
+    try:
+        extra += stats_honest.honest_lines(tracker.load_trades(), float(cfg.get("payout_assumed", 0.8)))
+        _fl = stats_honest.filter_lines(shadow.load())
+        if _fl:
+            extra += [""] + _fl
+    except Exception as e:
+        log(f"⚠️ الحساب الصادق: {str(e)[:80]}")
+    txt = notifier.format_daily_summary(todays, None, tracker.open_count(), now=now, extra_lines=extra)
     ok = notifier.send_message(cfg["telegram"]["token"], cfg["telegram"]["chat_id"], txt)
     state["_last_summary_day"] = today_key
     log(f"📊 ملخص اليوم اتبعت ({len(todays)} صفقة) — {'✅' if ok else '❌ فشل'}")
@@ -558,9 +573,17 @@ def main() -> None:
                         notifier.send_message(tg["token"], tg["chat_id"], txt)
             except Exception as e:
                 log(f"⚠️ متابعة الصفقات: {e}")
+            try:
+                shadow.update(fetch_for)     # تقييم المرشحين الافتراضيين اللي مدتهم خلصت
+            except Exception as e:
+                log(f"⚠️ تقييم المرشحين: {str(e)[:80]}")
 
+        _mode = p.get("mode", "classic")          # "pullback" = الارتداد مع الترند | "classic" = الكسر + إعادة الاختبار
+        _pb_pairs = (pullback._cfg(p).get("pairs") or []) if _mode == "pullback" else []
         active = 0
         for pair in pairs:
+            if _pb_pairs and pair not in _pb_pairs:
+                continue                           # مش مسموح في مود الارتداد (بنحافظ على طلبات Yahoo كمان)
             df = fetch_candles(pair, rng=rng)
             time.sleep(0.3)    # تأخير لطيف بين الأزواج (Yahoo rate limit)
             if df is None or len(df) < 120:
@@ -583,7 +606,11 @@ def main() -> None:
             cbtf = {tf: (df if tf == 60 else resample(df, tf)) for tf in p["mtf"]}
             ps = state.setdefault(pair, {})
             warmup = "last_check" not in ps
-            events, ps2 = analyze_pair(pair, cbtf, ps, p, quality=qinfo)
+            if _mode == "pullback":
+                events = pullback.scan(pair, cbtf, ps, p, quality=qinfo, trades=tracker.load_trades())
+                ps2 = ps
+            else:
+                events, ps2 = analyze_pair(pair, cbtf, ps, p, quality=qinfo)
             state[pair] = ps2
             if warmup:
                 state[pair]["last_check"] = int(df["time"].iloc[-1].timestamp())
@@ -591,7 +618,16 @@ def main() -> None:
 
             for ev in events:
                 t = ev["type"]
-                if t == "SIGNAL":
+                # سجل المرشحين: كل إشارة وصلنا لها (اتنفذت أو اتمنعت) بتتسجل كصفقة افتراضية
+                # عشان نقيس أثر كل فلتر فعليًا — ومش بيأثر على الإشارات الحقيقية
+                if t in ("SIGNAL", "FILTERED", "CANCELED") and not args.dry_run:
+                    try:
+                        shadow.log_candidate(ev)
+                        for _d in (ev.get("alt_durations") or []):
+                            shadow.log_candidate(dict(ev, duration=int(_d), variant=f"d{int(_d)}"))
+                    except Exception as e:
+                        log(f"   ⚠️ سجل المرشحين: {str(e)[:80]}")
+                if t == "SIGNAL" and ev.get("kind") != "pullback":
                     # دروس الخسارة: نمط اتعلّمنا إنه خاسر بعينة كافية → نمنعه
                     # (check_lessons — دي اللي بتعمل "الأنماط الخاسرة بتتقفل تلقائياً")
                     try:
@@ -639,6 +675,17 @@ def main() -> None:
                         log(f"{pair} 🚫 إشارة مكررة ({ev['direction']} ~{ev['duration']}د) داخل {_cd // 60} دقيقة — اتجاهلت")
                         state["_recent_signals"] = _recent
                         continue
+                    # سقف تركّز العملة: مايتفتحش أكتر من max_currency_exposure صفقة في نفس اتجاه عملة واحدة
+                    _cap = int(p.get("max_currency_exposure", 0) or 0)
+                    if _cap:
+                        try:
+                            _ok, _why = exposure.check(ev, tracker.load_trades(), pending, _cap)
+                        except Exception:
+                            _ok, _why = True, ""
+                        if not _ok:
+                            log(f"{pair} 🚫 تركّز عملة — {_why} — اتجاهلت")
+                            state["_recent_signals"] = _recent
+                            continue
                     _recent[_dkey] = _now_d
                     state["_recent_signals"] = _recent
 
@@ -651,7 +698,7 @@ def main() -> None:
                     # دايمًا نستنى نافذة آخر 30 ثانية من شمعة الـ5 دقائق
                     # (أو نبعت في أقرب لوب لو إحنا جواها بالظبط) + تأكيد ابتعاد السعر
                     now_ts = time.time()
-                    send_at = max(_signal_send_at(now_ts), now_ts)
+                    send_at = now_ts if ev.get("kind") == "pullback" else max(_signal_send_at(now_ts), now_ts)
                     pending.append({"ev": ev, "send_at": send_at, "gen_at": now_ts})
                     _t = datetime.fromtimestamp(send_at, tz=timezone.utc) + timedelta(hours=2)
                     if send_at > now_ts + 1:
@@ -691,6 +738,7 @@ def main() -> None:
                     if f_src.exists():
                         shutil.copy2(f_src, ROOT / "state" / name)
                 _copy_trades_with_merge()   # دمج ذكي — ماتفقدش صفقات الريبو
+                shadow.copy_to_state(ROOT)
             except Exception:
                 pass
         if args.session and args.dry_run:

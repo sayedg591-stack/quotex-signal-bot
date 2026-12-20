@@ -113,6 +113,17 @@
     "sl_percentile": 0.9,
     "min_adx": 25,
     "blocked_hours_utc": [12, 13, 14],
+    "max_currency_exposure": 2,
+    "mode": "pullback",
+    "pullback": {
+      "pairs": ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD"],
+      "duration_min": 10,
+      "alt_durations": [5, 15],
+      "min_adx": 22,
+      "max_signals_per_day": 8,
+      "stop_after_losses": 3,
+      "allowed_hours_utc": [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+    },
     "learning": {
       "enabled": true,
       "min_samples_block": 3,
@@ -155,5 +166,6 @@
     ],
     "note": "الاثنين للجمعة من 12 الظهر لحد 8 بالليل بتوقيت مصر"
   },
-  "heartbeat_minutes": 30
+  "heartbeat_minutes": 30,
+  "payout_assumed": 0.8
 }

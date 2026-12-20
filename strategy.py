@@ -681,8 +681,13 @@ def analyze_pair(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
                         if align_fail:
                             _consume(ps, st, p)
                             ps["break"] = None
-                            events.append({"type": "CANCELED", "pair": pair,
-                                           "why": "كل الفريمات (5د→4س) لازم مع اتجاه الإشارة"})
+                            _ev_c = {"type": "CANCELED", "pair": pair,
+                                     "why": "كل الفريمات (5د→4س) لازم مع اتجاه الإشارة"}
+                            try:    # بيانات للسجل الافتراضي (shadow) — لو فشلت مايتأثرش أي حاجة
+                                _ev_c["shadow"] = _shadow_info(pair, cbtf, st, p, "align")
+                            except Exception:
+                                pass
+                            events.append(_ev_c)
                         else:
                             bv = assess_breakout(direction=st["direction"], break_tf=btf,
                                                  st=st, df_tf=df_tf, df1=cbtf[60],
@@ -708,6 +713,19 @@ def analyze_pair(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
                     else:
                         ps["break"] = st
     return events, ps
+
+
+def _shadow_info(pair: str, cbtf: dict, st: dict, p: dict, blocker: str) -> dict:
+    """بيانات كسر اتلغى قبل ما يتحوّل لإشارة — للسجل الافتراضي (قياس أثر الفلتر)."""
+    btf = st["break_tf"]
+    df_tf = cbtf[btf]
+    return {
+        "pair": pair, "direction": st["direction"], "kind": st.get("kind", "zone"),
+        "entry": float(df_tf.iloc[-1]["close"]), "break_tf": btf,
+        "duration": estimate_duration_v2(cbtf[60], btf, p),
+        "adx": round(float(adx(df_tf, 14).iloc[-1]), 1) if len(df_tf) > 30 else 0.0,
+        "blockers": [blocker],
+    }
 
 
 def _make_signal(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, st: dict,

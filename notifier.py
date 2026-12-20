@@ -187,7 +187,6 @@ def format_signal_v4(ev: dict) -> str:
     dir_txt = "صعود ▲" if ev["direction"] == "CALL" else "هبوط ▼"
     reasons = q.get("reasons") or []
     reasons_lines = "\n".join(f"  • {r}" for r in reasons[:5]) if reasons else "  • —"
-    stars = "⭐" * (3 if (q.get("score") or 0) >= 85 else 2 if (q.get("score") or 0) >= 72 else 1)
     _ct = candle_times(int(ev.get("duration") or 0))          # (شمعة الدخول, شمعة الانتهاء) UTC+2
 
     # نماذج البرايس أكشن وعلم نفس الشموع (زائد قوة — مش شرط دخول)
@@ -210,21 +209,20 @@ def format_signal_v4(ev: dict) -> str:
         f"⏳ <b>مدة الصفقة</b> :  <b>{ev['duration']} دقيقة</b>\n"
         f"🕐 <b>شمعة الدخول</b> :  <b>{_ct[0]}</b>\n"
         f"🏁 <b>شمعة الانتهاء</b> :  <b>{_ct[1]}</b>\n"
-        f"🕯 <b>فريم الكسر</b> :  {tf}{'  |  📐 ترند لاين' if ev.get('kind') == 'trendline' else '  |  📊 منطقة أفقية'}\n\n"
+        f"🕯 <b>فريم الكسر</b> :  {tf}{'  |  📐 ترند لاين' if ev.get('kind') == 'trendline' else '  |  📈 ارتداد مع الترند' if ev.get('kind') == 'pullback' else '  |  📊 منطقة أفقية'}\n\n"
         f"┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅\n"
-        f"💰 <b>المستويات</b>\n"
-        f"  🎯 دخول : <code>{_fmt(ev['entry'])}</code>\n"
-        f"  🛑 ستوب : <code>{_fmt(ev['sl'])}</code>\n"
-        f"  🏁 هدف : <code>{_fmt(ev['tp'])}</code>\n"
-        f"  ⚖️ R:R = {ev['rr']:.1f}\n\n"
+        f"💰 <b>سعر الإشارة</b> : <code>{_fmt(ev['entry'])}</code>\n"
+        f"  ℹ️ <i>مفيش ستوب/هدف في الثنائي — الربح لو السعر لحظة الانتهاء في اتجاهك</i>\n"
+        f"  📍 مستوى بطلان التحليل (مرجعي) : <code>{_fmt(ev['sl'])}</code>\n\n"
         f"┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅\n"
         f"🧠 <b>أسباب الدخول</b>\n"
         f"{reasons_lines}\n\n"
         f"{pa_block}"
         f"{_breakout_lines(ev)}"
         f"┅┅┅┅┅┅┅┅┅┅┅┅┅┅┅\n"
-        f"📊 الجودة : <b>{q.get('score','?')}/100</b> {stars}\n"
-        f"📐 تطابق الفريمات : {_biases_line(ev['biases'])}\n"
+        + ("" if ev.get("kind") == "pullback" else
+           f"📊 درجة الفلتر الداخلي : <b>{q.get('score','?')}/100</b> <i>(مقياس داخلي — مش نسبة نجاح)</i>\n")
+        + f"📐 تطابق الفريمات : {_biases_line(ev['biases'])}\n"
         f"⏰ <i>هبعتلك نتيجة الصفقة أول ما تخلص</i>"
     )
 
@@ -302,17 +300,17 @@ def format_result(tr: dict, stats: dict | None = None,
         lines.append("📊 <b>إحصائيات النهارده</b>")
         lines.append(f"  • صفقات النهارده : {stats.get('total', 0)}")
         lines.append(f"  • ربح : {stats.get('wins', 0)}  |  خسارة : {stats.get('losses', 0)}  |  تعادل : {stats.get('draws', 0)}")
-        lines.append(f"  • نسبة نجاح النهارده : <b>{stats.get('winrate', 0)}%</b>")
+        lines.append(f"  • نسبة نجاح النهارده : <b>{stats.get('winrate', 0)}%</b> (من {stats.get('total', 0)} صفقة بس)")
         lines.append(f"  • متوسط حركة النهارده : {stats.get('avg_pct', 0):+.3f}%")
 
     lines.append("")
-    lines.append("🤖 البوت بيتعلم من كل صفقة — الأنماط الخاسرة بتتقفل تلقائياً")
+    lines.append("🤖 البوت بيسجّل كل صفقة، وبيحظر النمط بس لو كرر الخسارة بعينة كافية")
 
     return "\n".join(lines)
 
 
 def format_daily_summary(trades: list[dict], all_stats: dict | None = None,
-                         open_count: int = 0, now=None) -> str:
+                         open_count: int = 0, now=None, extra_lines: list | None = None) -> str:
     """ملخص اليوم — الساعة 8 بالليل: كام ربح وكام خسارة وتفاصيل كل صفقة."""
     DAYS_AR = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
     MONTHS_AR = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
@@ -362,6 +360,10 @@ def format_daily_summary(trades: list[dict], all_stats: dict | None = None,
     if open_count:
         lines.append("")
         lines.append(f"⏳ صفقات لسه شغالة : {open_count}")
+
+    if extra_lines:
+        lines.append("")
+        lines += extra_lines
 
     lines += ["", "🌙 البوت هيقف لحد بكرة 12 الضهر — تصبح على خير"]
     return "\n".join(lines)
