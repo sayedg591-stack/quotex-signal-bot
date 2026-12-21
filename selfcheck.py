@@ -38,17 +38,19 @@ def _code_hash() -> str:
     return h.hexdigest()[:10]
 
 
-def maybe_run(cfg: dict, p: dict, fetch, log, force: bool = False) -> bool:
-    """يرجّع True لو اشتغل وكتب النتيجة."""
+def maybe_run(cfg: dict, p: dict, fetch, log, force: bool = False, allow_full: bool = True) -> bool:
+    """يرجّع True لو اشتغل وكتب النتيجة. allow_full=False (جوه ساعات العمل) → فحص سريع للبيانات بس من غير باك تيست."""
     code = _code_hash()
     try:
         old = json.loads(OUT.read_text())
     except Exception:
         old = {}
-    if not force and old.get("code") == code and time.time() - float(old.get("ts", 0)) < 20 * 3600:
+    fresh = old.get("code") == code and time.time() - float(old.get("ts", 0)) < 20 * 3600
+    if not force and fresh and (old.get("full") or not allow_full):
         return False
-    res = run(cfg, p, fetch, log)
+    res = run(cfg, p, fetch, log, full=allow_full)
     res["code"] = code
+    res["full"] = bool(allow_full)
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(json.dumps(res, ensure_ascii=False, indent=1, default=str))
     return True
@@ -115,7 +117,7 @@ def _backtest(pair: str, df, p: dict, c: dict, opts: list[int], t0: float) -> di
             "truncated": truncated}
 
 
-def run(cfg: dict, p: dict, fetch, log) -> dict:
+def run(cfg: dict, p: dict, fetch, log, full: bool = True) -> dict:
     t0 = time.time()
     c = pullback._cfg(p)
     pairs = c.get("pairs") or cfg["pairs"]["list"]
@@ -152,7 +154,7 @@ def run(cfg: dict, p: dict, fetch, log) -> dict:
             info["resample_error"] = str(e)[:100]
         if int(info.get("candles_4h", 0)) < 24:
             out["problems"].append(f"{pair}: شموع 4 ساعات {info.get('candles_4h')} أقل من 24 — الارتداد مش هيشتغل على الزوج ده")
-        bt = _backtest(pair, df, p, c, opts, t0)
+        bt = _backtest(pair, df, p, c, opts, t0) if full else {"skipped": "فحص سريع جوه ساعات العمل — الباك تيست الكامل بعد نهاية الجلسة"}
         info["backtest"] = bt
         if "error" in bt:
             out["problems"].append(f"{pair}: {bt['error']}")

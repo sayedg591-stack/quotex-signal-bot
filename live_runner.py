@@ -431,7 +431,7 @@ def main() -> None:
     log(f"LIVE v3 — {len(pairs)} زوج فوركس | فريمات {p['mtf']} | فلتر جودة مفتوح")
     if not args.dry_run:
         try:    # فحص ذاتي على بيانات Yahoo الحقيقية (مرة كل ~20 ساعة أو لما الكود يتغيّر) → state/selfcheck.json
-            if selfcheck.maybe_run(cfg, p, fetch_candles, log):
+            if selfcheck.maybe_run(cfg, p, fetch_candles, log, allow_full=not allowed_now(cfg.get("schedule", {}))[0]):
                 _git_sync("selfcheck")
         except Exception as e:
             log(f"⚠️ الفحص الذاتي: {str(e)[:100]}")
