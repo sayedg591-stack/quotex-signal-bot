@@ -118,7 +118,10 @@
     "pullback": {
       "pairs": ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD"],
       "duration_min": 10,
-      "alt_durations": [5, 15],
+      "duration_options": [5, 10, 15, 20, 30, 45, 60],
+      "confirm_distance_atr": 0.15,
+      "loss_cooldown_minutes": 60,
+      "send_lead_seconds": 30,
       "min_adx": 22,
       "max_signals_per_day": 8,
       "stop_after_losses": 3,
@@ -128,7 +131,8 @@
       "enabled": true,
       "min_samples_block": 3,
       "block_winrate": 0.35,
-      "warn_winrate": 0.45
+      "warn_winrate": 0.45,
+      "ttl_hours": 24
     },
     "tl_enabled": true,
     "tl_pivot_k": 2,

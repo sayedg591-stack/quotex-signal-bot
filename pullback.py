@@ -16,15 +16,24 @@ import time
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 
+import learning
 from strategy import ema, rsi, atr, adx, trend_bias, _minute_atr
 
 DEFAULTS = {
     "enabled": True,
     "entry_tf": 300,
     "duration_min": 10,
-    "alt_durations": [5, 15],   # بتتسجل كمرشحين افتراضيين بس (لقياس أنسب مدة بالأرقام)
+    "duration_options": [5, 10, 15, 20, 30, 45, 60],   # المدة بتتختار لكل إشارة من 5 دقايق لساعة (كلهم بيتسجلوا كمرشحين لقياس الأنسب بالأرقام)
+    "duration_lookback_min": 600,   # بنقيس آخر كام دقيقة عشان نختار أنسب مدة لنفس الاتجاه
+    "duration_min_samples": 30,
+    "session_end_hm": "20:00",      # الصفقة لازم تخلص قبل نهاية الجلسة (توقيت القاهرة)
+    "entry_delay_allow_min": 10,    # هامش للتأخير بين توليد الإشارة والدخول الفعلي
+    "loss_cooldown_minutes": 60,    # بعد خسارة على زوج: مفيش إشارة جديدة على نفس الزوج لمدة ساعة
+    "confirm_distance_atr": 0.15,   # السعر لازم يبعد عن نقطة الدخول لصالح الصفقة قبل الإرسال
+    "send_lead_seconds": 30,        # الإشارة بتتبعت قبل شمعة الدخول بالمهلة دي
     "pairs": [],                # فاضي = كل الأزواج
     "max_data_lag_sec": 240,    # لو آخر شمعة دقيقة أقدم من كده البيانات متأخرة → مفيش إشارة
     "ema_slow": 21, "ema_fast": 9,
@@ -73,11 +82,70 @@ def day_guard(trades: list[dict], cfg: dict, tz: str = "Africa/Cairo", now: floa
               and datetime.fromtimestamp(t["opened_at"], zone).date() == today]
     if len(todays) >= int(cfg["max_signals_per_day"]):
         return f"وصلنا السقف اليومي ({cfg['max_signals_per_day']} صفقات)"
-    closed = [t for t in todays if t.get("status") in ("WIN", "LOSS")]
+    closed = sorted((t for t in todays if t.get("status") in ("WIN", "LOSS")),
+                    key=lambda t: t.get("closed_at") or 0)
     n = int(cfg["stop_after_losses"])
     if n and len(closed) >= n and all(t["status"] == "LOSS" for t in closed[-n:]):
         return f"{n} خسارات ورا بعض — وقف لباقي اليوم"
     return None
+
+
+def _options(c: dict) -> list[int]:
+    return sorted({int(x) for x in (c.get("duration_options") or []) if 5 <= int(x) <= 60})
+
+
+def _wilson_lo(k: int, n: int, z: float = 1.0) -> float:
+    if n <= 0:
+        return 0.0
+    p = k / n
+    d = 1 + z * z / n
+    m = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5)
+    return max(0.0, (p + z * z / (2 * n) - m) / d)
+
+
+def _minutes_left(now: float, c: dict, tz: str) -> float:
+    """كام دقيقة فاضلة لنهاية الجلسة (بعد خصم هامش تأخير الدخول). 999 = مفيش حد."""
+    try:
+        hm = str(c.get("session_end_hm") or "")
+        if not hm:
+            return 999.0
+        cur = datetime.fromtimestamp(now, ZoneInfo(tz))
+        eh, em = [int(x) for x in hm.split(":")]
+        end = cur.replace(hour=eh, minute=em, second=0, microsecond=0)
+        return (end - cur).total_seconds() / 60.0 - float(c.get("entry_delay_allow_min", 10))
+    except Exception:
+        return 999.0
+
+
+def pick_duration(df1: pd.DataFrame, direction: str, c: dict, minutes_left: float):
+    """يختار أنسب مدة (5 دقايق → ساعة) لنفس الاتجاه من سلوك آخر ساعات على الزوج نفسه.
+    لكل مدة: بنشوف كام مرة السعر كان بعد المدة دي في اتجاهنا (دخول كل 5 دقايق في آخر duration_lookback_min)،
+    ونختار الأعلى بحد أدنى Wilson (z=1). ده وصف لآخر ساعات مش توقّع — والقياس الحقيقي بيتجمّع في سجل المرشحين.
+    يرجع (المدة, نسبة النجاح التاريخية, عدد الحالات) — المدة None لو الجلسة هتقفل قبل أقصر مدة.
+    """
+    opts = [d for d in _options(c) if d <= minutes_left]
+    if not opts:
+        return None, None, 0
+    look = int(c.get("duration_lookback_min", 600))
+    need = int(c.get("duration_min_samples", 30))
+    cl = df1["close"].to_numpy(dtype=float)[-(look + 61):]
+    sgn = 1.0 if direction == "CALL" else -1.0
+    best = None
+    for d in opts:
+        if len(cl) <= d + 5:
+            continue
+        mv = ((cl[d:] - cl[:-d]) * sgn)[::5]
+        n = len(mv)
+        if n < need:
+            continue
+        w = int((mv > 0).sum())
+        score = _wilson_lo(w, n, 1.0)
+        if best is None or score > best[0] + 1e-9:       # تعادل → الأقصر
+            best = (score, d, w / n, n)
+    if best is None:
+        d0 = int(c.get("duration_min", 10))
+        return max([o for o in opts if o <= d0] or [opts[0]]), None, 0
+    return best[1], best[2], best[3]
 
 
 def scan(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
@@ -115,6 +183,15 @@ def scan(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
     ps["pb_last_candle"] = candle_ts
     if now - ps.get("pb_last_ts", 0) < c["cooldown_minutes"] * 60:
         return []
+    _tr = trades or []
+    if any(t.get("pair") == pair and t.get("status") == "OPEN" for t in _tr):
+        _count("pair_busy")
+        return []                       # فيه صفقة لسه مفتوحة على نفس الزوج
+    _lc = float(c.get("loss_cooldown_minutes", 0)) * 60
+    if _lc and any(t.get("pair") == pair and t.get("status") == "LOSS"
+                   and now - float(t.get("closed_at") or 0) < _lc for t in _tr):
+        _count("after_loss")
+        return []                       # خسرنا على الزوج ده من شوية → نستنى (الترند اتكسر غالبًا)
 
     d = closed.copy()
     d["ema_s"] = ema(d["close"], int(c["ema_slow"]))
@@ -189,6 +266,19 @@ def scan(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
     if guard:
         blockers.append(guard)
 
+    # ---- 6) المدة: من 5 دقايق لساعة — الأنسب لنفس الاتجاه، ولازم تخلص قبل نهاية الجلسة ----
+    left = _minutes_left(now, c, p.get("_tz", "Africa/Cairo"))
+    opts = [d for d in _options(c) if d <= left]
+    dur, dur_p, dur_n = pick_duration(df1, direction, c, left)
+    if dur is None:
+        blockers.append("الجلسة هتقفل قبل ما أقصر صفقة تخلص")
+        dur = int(c["duration_min"])
+    elif dur_p is not None and dur_p < 0.5:
+        blockers.append(f"مفيش مدة بتكسب في آخر {int(c['duration_lookback_min']) // 60} ساعات لنفس الاتجاه (أعلى نسبة {dur_p * 100:.0f}%)")
+    elif dur_p is not None:
+        reasons.append(f"مدة {dur} دقيقة — الأنسب لنفس الاتجاه في آخر {int(c['duration_lookback_min']) // 60} ساعات "
+                       f"(اتجهت صح {dur_p * 100:.0f}% من {dur_n} حالة)")
+
     # ---- الحدث ----
     entry = float(last["close"])
     atr1 = _minute_atr(df1, p) or 1e-9
@@ -203,7 +293,7 @@ def scan(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
         "type": "FILTERED" if blockers else "SIGNAL",
         "pair": pair, "direction": direction, "kind": "pullback",
         "entry": entry, "sl": sl, "tp": tp, "rr": round(abs(tp - entry) / risk, 2),
-        "duration": int(c["duration_min"]), "break_tf": tf,
+        "duration": int(dur), "break_tf": tf,
         "zone": {"top": level + tol, "bottom": level - tol,
                  "touches": int((((recent["low"] - recent["ema_s"]).abs() <= tol) if sgn == 1
                                  else ((recent["ema_s"] - recent["high"]).abs() <= tol)).sum())},
@@ -215,8 +305,13 @@ def scan(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
         "adx": round(adx_v, 1), "atr1": atr1, "pa": [], "pa_bonus": 0, "features": {},
     }
     ev["hour_utc"] = hour
-    ev["variant"] = f"d{int(c['duration_min'])}"
-    ev["alt_durations"] = [int(x) for x in (c.get("alt_durations") or []) if int(x) != int(c["duration_min"])]
+    ev["variant"] = f"d{int(dur)}"
+    ev["alt_durations"] = [int(d) for d in opts if int(d) != int(dur)]      # باقي المدد بتتسجل كمرشحين لقياس الأنسب
+    ev["duration_stat"] = {"p": dur_p, "n": dur_n}
+    try:
+        ev["features"] = learning.features_from_signal(ev)                  # بصمة الإشارة (للتعلّم من الخسارة)
+    except Exception:
+        ev["features"] = {}
     if blockers:
         ev["reason"] = " | ".join(blockers)
         _count("filtered")

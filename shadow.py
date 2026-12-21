@@ -23,6 +23,8 @@ _last_eval = 0.0
 
 # نص العائق (عربي من quality.py/strategy.py) → كود ثابت للتحليل
 _CODES = [
+    ("درس خسارة", "lesson"),
+    ("مفيش مدة", "duration"),
     ("ADX", "adx"), ("نافذة ضعف", "hour"), ("تتوافق", "align"), ("متطابقة", "align"),
     ("RSI", "rsi"), ("منطقة معاكسة", "opp_zone"), ("سيولة", "liquidity"),
     ("عائد/مخاطرة", "rr"), ("بعيد", "far_entry"), ("أقل من الحد", "score"),

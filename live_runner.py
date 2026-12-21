@@ -18,6 +18,7 @@ import learning
 import shadow
 import exposure
 import pullback
+import selfcheck
 import stats_honest
 import pandas as pd
 from schedule_utils import allowed_now
@@ -171,10 +172,10 @@ def _next_5m_boundary(ts: float) -> float:
     return (int(ts) // 300 + 1) * 300
 
 
-def _signal_send_at(gen_ts: float) -> float:
+def _signal_send_at(gen_ts: float, lead: float = 30.0) -> float:
     """وقت إرسال الإشارة على تليجرام: آخر 30 ثانية من شمعة الـ5 دقائق
     (مثلاً الإشارة تتولّد 12:32 → تتبعث 12:34:30 عشان تفتح في 12:35)."""
-    return _next_5m_boundary(gen_ts) - 30
+    return _next_5m_boundary(gen_ts) - float(lead)
 
 
 def _flush_pending(pending: list, tg: dict, cfg: dict) -> None:
@@ -209,10 +210,11 @@ def _flush_pending(pending: list, tg: dict, cfg: dict) -> None:
             cf = cfg.get("signal_confirm", {})
             atr1 = float(ev.get("atr1") or 0)
             if ev.get("kind") == "pullback":
-                if px is not None:
-                    ev["entry"] = px            # الدخول بسعر الإرسال الفعلي (مفيش انتظار تأكيد ابتعاد)
-            elif cf.get("enabled", True) and atr1 > 0:
-                min_dist = float(cf.get("min_distance_atr", 0.15)) * atr1
+                _min_atr = float(pullback._cfg(cfg.get("strategy", {})).get("confirm_distance_atr", 0.15))
+            else:
+                _min_atr = float(cf.get("min_distance_atr", 0.15))
+            if cf.get("enabled", True) and atr1 > 0 and _min_atr > 0:
+                min_dist = _min_atr * atr1
                 dist = (px - ev["entry"]) if ev["direction"] == "CALL" else (ev["entry"] - px)
                 if dist < min_dist:
                     # لسه عند/داخل نقطة الدخول → نستنى نافذة الـ5 دقائق الجاية
@@ -421,11 +423,18 @@ def main() -> None:
     pairs = cfg["pairs"]["list"]
     rng = cfg["data"].get("yahoo_range", "5d")
     loop_s = cfg["scan"]["loop_seconds"]
+    _watch = (pullback._cfg(p).get("pairs") or pairs) if p.get("mode") == "pullback" else pairs
 
     _sync_state_from_repo()
     state = load_state()
     pending: list = []   # إشارات مستنية الإرسال في آخر 30 ثانية من شمعة 5 دقائق
     log(f"LIVE v3 — {len(pairs)} زوج فوركس | فريمات {p['mtf']} | فلتر جودة مفتوح")
+    if not args.dry_run:
+        try:    # فحص ذاتي على بيانات Yahoo الحقيقية (مرة كل ~20 ساعة أو لما الكود يتغيّر) → state/selfcheck.json
+            if selfcheck.maybe_run(cfg, p, fetch_candles, log):
+                _git_sync("selfcheck")
+        except Exception as e:
+            log(f"⚠️ الفحص الذاتي: {str(e)[:100]}")
 
     # وضع الجلسة (GitHub Actions): لو برا وقت العمل → خروج فوري
     session_start = time.time()
@@ -530,7 +539,7 @@ def main() -> None:
         # 🟢 يافطة بداية الجلسة (SESSION START — مرة واحدة يوميًا)
         if not args.dry_run:
             try:
-                _maybe_session_banner(state, tg, cfg, "start", len(pairs))
+                _maybe_session_banner(state, tg, cfg, "start", len(_watch))
             except Exception as e:
                 log(f"⚠️ يافطة البداية: {e}")
 
@@ -618,6 +627,22 @@ def main() -> None:
 
             for ev in events:
                 t = ev["type"]
+                if t == "SIGNAL" and ev.get("kind") == "pullback":
+                    # دروس الخسارة: لو النمط ده خسر قبل كده بعينة كافية → نمنعه (ويتسجل كمرشح مرفوض عشان نقيس لو كان صح)
+                    try:
+                        _lf = ev.get("features") or learning.features_from_signal(ev)
+                        _lb, _lr, _lw = learning.check_lessons(_lf, cfg.get("strategy", {}))
+                        _qd = ev.setdefault("quality_detail", {})
+                        if _lb:
+                            ev["type"] = t = "FILTERED"
+                            ev["reason"] = f"درس خسارة: {_lr}"
+                            _qd.setdefault("blockers", []).append(f"درس خسارة: {_lr}")
+                            _pbs = state.get(pair, {}).setdefault("pb_stats", {})
+                            _pbs["lesson_blocked"] = _pbs.get("lesson_blocked", 0) + 1
+                        elif _lw:
+                            _qd.setdefault("reasons", []).append("⚠️ " + _lw)
+                    except Exception as e:
+                        log(f"   ⚠️ دروس الارتداد: {str(e)[:80]}")
                 # سجل المرشحين: كل إشارة وصلنا لها (اتنفذت أو اتمنعت) بتتسجل كصفقة افتراضية
                 # عشان نقيس أثر كل فلتر فعليًا — ومش بيأثر على الإشارات الحقيقية
                 if t in ("SIGNAL", "FILTERED", "CANCELED") and not args.dry_run:
@@ -698,7 +723,8 @@ def main() -> None:
                     # دايمًا نستنى نافذة آخر 30 ثانية من شمعة الـ5 دقائق
                     # (أو نبعت في أقرب لوب لو إحنا جواها بالظبط) + تأكيد ابتعاد السعر
                     now_ts = time.time()
-                    send_at = now_ts if ev.get("kind") == "pullback" else max(_signal_send_at(now_ts), now_ts)
+                    _lead = float(pullback._cfg(p).get("send_lead_seconds", 30)) if ev.get("kind") == "pullback" else 30.0
+                    send_at = max(_signal_send_at(now_ts, _lead), now_ts)
                     pending.append({"ev": ev, "send_at": send_at, "gen_at": now_ts})
                     _t = datetime.fromtimestamp(send_at, tz=timezone.utc) + timedelta(hours=2)
                     if send_at > now_ts + 1:

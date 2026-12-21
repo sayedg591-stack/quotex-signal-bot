@@ -132,6 +132,7 @@ def check_lessons(f: dict, cfg: dict) -> tuple[bool, str | None, str | None]:
     min_block = rules.get("min_samples_block", 3)
     block_wr = rules.get("block_winrate", 0.35)
     warn_wr = rules.get("warn_winrate", 0.45)
+    ttl_h = float(rules.get("ttl_hours") or 0)       # الدرس بيتنسي لو مفيش عيّنة جديدة بعد المدة دي (بيرجع يتجرّب)
 
     keys = pattern_keys(f)
     bad = []   # keys ضعيفة بعينة كافية
@@ -139,6 +140,8 @@ def check_lessons(f: dict, cfg: dict) -> tuple[bool, str | None, str | None]:
     for key in keys:
         st = lessons.get(key)
         if not st:
+            continue
+        if ttl_h and time.time() - float(st.get("last") or 0) > ttl_h * 3600:
             continue
         n = st.get("wins", 0) + st.get("losses", 0)
         if n < 2:
