@@ -90,6 +90,52 @@ def day_guard(trades: list[dict], cfg: dict, tz: str = "Africa/Cairo", now: floa
     return None
 
 
+def select_live_pairs(p: dict, fetch, qcfg: dict | None = None, now: float | None = None,
+                      stop_when_full: bool = True):
+    """يختار الأزواج اللي بياناتها لايف (مش متأخرة) ومتحركة، من قايمة مرشحين مرتبة بالسيولة، لحد max_pairs.
+    ليه؟ بيانات Yahoo لبعض الأزواج بتيجي متأخرة ~10 دقايق (عقود آجلة) أو ناقصة — وإشارة على سعر قديم مالهاش قيمة.
+    يرجع (القايمة, audit لكل مرشح)."""
+    import features
+    c = _cfg(p)
+    cands = list(c.get("pairs_candidates") or c.get("pairs") or [])
+    want = int(c.get("max_pairs", 8))
+    max_age = float(c.get("live_max_age_sec", 180))
+    now = now or time.time()
+    chosen: list[str] = []
+    audit: dict = {}
+    for pair in cands:
+        if stop_when_full and len(chosen) >= want:
+            break
+        info: dict = {}
+        try:
+            df = fetch(pair, rng="1d")
+        except Exception as e:
+            df = None
+            info["error"] = str(e)[:60]
+        if df is None or len(df) < 120:
+            info.update(live=False, why="مفيش بيانات كفاية")
+            audit[pair] = info
+            continue
+        age = now - (df["time"].iloc[-1].timestamp() + 60)
+        info.update(age_sec=round(age), candles=len(df), src=df.attrs.get("source_symbol"))
+        ok_q = True
+        if qcfg and qcfg.get("enabled", True):
+            try:
+                ok_q, qi = features.pair_quality(df, qcfg)
+                info["quality"] = qi
+                if not ok_q and qi.get("activity", 0) == 0 and qi.get("volume_pips", 0) >= 0.5:
+                    ok_q = True           # نفس قاعدة live_runner
+            except Exception:
+                ok_q = True
+        info["live"] = bool(age <= max_age)
+        info["quality_ok"] = bool(ok_q)
+        if info["live"] and ok_q and len(chosen) < want:
+            chosen.append(pair)
+            info["selected"] = True
+        audit[pair] = info
+    return chosen, audit
+
+
 def _options(c: dict) -> list[int]:
     return sorted({int(x) for x in (c.get("duration_options") or []) if 5 <= int(x) <= 60})
 

@@ -120,12 +120,15 @@ def _backtest(pair: str, df, p: dict, c: dict, opts: list[int], t0: float) -> di
 def run(cfg: dict, p: dict, fetch, log, full: bool = True) -> dict:
     t0 = time.time()
     c = pullback._cfg(p)
-    pairs = c.get("pairs") or cfg["pairs"]["list"]
     rng = cfg.get("data", {}).get("yahoo_range", "6d")
     q = cfg.get("quality_filter", {})
+    sel, audit = pullback.select_live_pairs(p, fetch, q, stop_when_full=not full)
+    pairs = sel or list((c.get("pairs") or [])[: int(c.get("max_pairs", 8))])
     opts = pullback._options(c)
     out: dict = {"ts": time.time(), "when_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                 "range": rng, "pairs": {}, "problems": [], "totals": {}}
+                 "range": rng, "pairs": {}, "problems": [], "totals": {}, "live_audit": audit, "selected": sel}
+    if len(sel) < 6:
+        out["problems"].append(f"أزواج بيانات لايف أقل من 6 ({len(sel)})")
     tot_sig = tot_filt = 0
     tot_d = {f"d{d}": [0, 0] for d in opts}
     for pair in pairs:

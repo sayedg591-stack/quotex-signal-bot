@@ -7,6 +7,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import shutil
 import subprocess
 import time
 from datetime import datetime, timezone, timedelta
@@ -49,6 +51,43 @@ def _sync_state_from_repo() -> None:
                 pass
 
 
+def _read_json_tolerant(path: Path):
+    """بيقرا JSON حتى لو فيه علامات تعارض git (<<<<<<< ======= >>>>>>>): بناخد النسخة المحلية الأحدث (الجزء التاني)."""
+    txt = path.read_text(encoding="utf-8")
+    try:
+        return json.loads(txt)
+    except Exception:
+        m = re.search(r"<<<<<<<[^\n]*\n(.*?)\n=======\n(.*?)\n>>>>>>>", txt, re.S)
+        if not m:
+            raise
+        for part in (m.group(2), m.group(1)):
+            try:
+                return json.loads(part)
+            except Exception:
+                continue
+        raise
+
+
+def _scrub_state_files() -> None:
+    """لو أي ملف حالة اتبوّظ (علامات تعارض/JSON غلط) نرجّعه من نسخة logs/ النضيفة قبل ما يتعمله commit."""
+    sdir = ROOT / "state"
+    if not sdir.exists():
+        return
+    for f in sdir.glob("*.json"):
+        try:
+            json.loads(f.read_text(encoding="utf-8"))
+            continue
+        except Exception:
+            pass
+        src = ROOT / "logs" / f.name
+        try:
+            json.loads(src.read_text(encoding="utf-8"))
+            shutil.copy2(src, f)
+            log(f"🧹 رجّعت {f.name} من نسخة logs (الملف كان تالف/فيه علامات تعارض)")
+        except Exception:
+            log(f"⚠️ {f.name} تالف ومفيش نسخة نضيفة في logs")
+
+
 def _git_sync(tag: str) -> None:
     """يحفظ الحالة في الريبو (وضع GitHub Actions فقط).
     مهم: لازم نسحب أحدث نسخة الأول (pull --rebase) — غير كده الدفع بيرفض
@@ -57,22 +96,22 @@ def _git_sync(tag: str) -> None:
         return
     try:
         repo = os.environ.get("BOT_REPO_ROOT", str(ROOT))
-        # 1) اسحب أحدث نسخة (مع حفظ تعديلاتنا المحلية مؤقتًا)
-        subprocess.run(["git", "pull", "--rebase", "--autostash"],
-                       cwd=repo, timeout=60, capture_output=True)
-        # 2) احفظ الحالة
-        subprocess.run(["git", "add", "-A", "state"], cwd=repo, timeout=30, capture_output=True)
-        subprocess.run(["git", "commit", "-m", f"state: {tag}"],
-                       cwd=repo, timeout=30, capture_output=True)
-        # 3) ادفع مع إعادة محاولة (لو origin تقدم تاني بين المحاولات)
+        def g(*a, t=60):
+            return subprocess.run(["git", *a], cwd=repo, timeout=t, capture_output=True)
+        # 1) احفظ الحالة محليًا الأول (commit) — بدل autostash اللي كان بيسيب علامات تعارض جوه ملف live_state.json
+        _scrub_state_files()
+        g("add", "-A", "state", t=30)
+        g("commit", "-m", f"state: {tag}", t=30)
+        # 2) اسحب أحدث نسخة وعيد ترتيب الكوميتات — لو فيه تعارض في ملفات الحالة نسختنا (الأحدث) هي اللي تكسب
         pushed = False
         for _ in range(3):
-            p = subprocess.run(["git", "push"], cwd=repo, timeout=60, capture_output=True)
-            if p.returncode == 0:
+            r = g("pull", "--rebase", "-X", "theirs")
+            if r.returncode != 0:
+                g("rebase", "--abort", t=30)
+                continue
+            if g("push").returncode == 0:
                 pushed = True
                 break
-            subprocess.run(["git", "pull", "--rebase", "--autostash"],
-                           cwd=repo, timeout=60, capture_output=True)
         if pushed:
             log(f"💾 حفظ الحالة في الريبو ({tag})")
         else:
@@ -157,7 +196,7 @@ def _stamp_ctx(tr: dict, ev: dict) -> None:
 
 def load_state() -> dict:
     try:
-        return json.loads(STATE.read_text())
+        return _read_json_tolerant(STATE)
     except Exception:
         return {}
 
@@ -423,7 +462,9 @@ def main() -> None:
     pairs = cfg["pairs"]["list"]
     rng = cfg["data"].get("yahoo_range", "5d")
     loop_s = cfg["scan"]["loop_seconds"]
-    _watch = (pullback._cfg(p).get("pairs") or pairs) if p.get("mode") == "pullback" else pairs
+    _mode = p.get("mode", "classic")          # "pullback" = الارتداد مع الترند | "classic" = الكسر + إعادة الاختبار
+    _pb_live: list = []                        # أزواج الارتداد اللي بياناتها لايف (بتتحدد كل ~20 دقيقة)
+    _pb_sel_ts = 0.0
 
     _sync_state_from_repo()
     state = load_state()
@@ -536,10 +577,27 @@ def main() -> None:
             log(f"▶️ دخل وقت العمل ({why}) — رجع للفحص")
             was_outside = False
 
+        if _mode == "pullback" and (not _pb_live or time.time() - _pb_sel_ts > 1200):
+            try:
+                _sel, _aud = pullback.select_live_pairs(p, fetch_candles, qcfg)
+            except Exception as e:
+                _sel, _aud = [], {}
+                log(f"⚠️ اختيار الأزواج: {str(e)[:80]}")
+            _pbc = pullback._cfg(p)
+            _cands = list(_pbc.get("pairs_candidates") or _pbc.get("pairs") or pairs)
+            if len(_sel) >= 4:
+                _pb_live = _sel
+            else:
+                _pb_live = _cands[: int(_pbc.get("max_pairs", 8))]
+                log("⚠️ أقل من 4 أزواج بيانات لايف — هنفحص أول المرشحين (البيانات المتأخرة بتتخطى لوحدها)")
+            _pb_sel_ts = time.time()
+            _out = [f"{k}({v.get('age_sec', '؟')}ث)" for k, v in _aud.items() if not v.get("selected")]
+            log(f"🎯 أزواج الارتداد ({len(_pb_live)}): {', '.join(_pb_live)} | مستبعدة: {', '.join(_out[:8]) or '—'}")
+
         # 🟢 يافطة بداية الجلسة (SESSION START — مرة واحدة يوميًا)
         if not args.dry_run:
             try:
-                _maybe_session_banner(state, tg, cfg, "start", len(_watch))
+                _maybe_session_banner(state, tg, cfg, "start", len(_pb_live) if _mode == "pullback" else len(pairs))
             except Exception as e:
                 log(f"⚠️ يافطة البداية: {e}")
 
@@ -587,12 +645,8 @@ def main() -> None:
             except Exception as e:
                 log(f"⚠️ تقييم المرشحين: {str(e)[:80]}")
 
-        _mode = p.get("mode", "classic")          # "pullback" = الارتداد مع الترند | "classic" = الكسر + إعادة الاختبار
-        _pb_pairs = (pullback._cfg(p).get("pairs") or []) if _mode == "pullback" else []
         active = 0
-        for pair in pairs:
-            if _pb_pairs and pair not in _pb_pairs:
-                continue                           # مش مسموح في مود الارتداد (بنحافظ على طلبات Yahoo كمان)
+        for pair in (_pb_live if _mode == "pullback" else pairs):
             df = fetch_candles(pair, rng=rng)
             time.sleep(0.3)    # تأخير لطيف بين الأزواج (Yahoo rate limit)
             if df is None or len(df) < 120:
