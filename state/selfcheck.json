@@ -1,589 +1,212 @@
 {
- "ts": 1797876101.3865604,
- "when_utc": "2026-12-21T18:01:41+00:00",
+ "ts": 1797935335.1766658,
+ "when_utc": "2026-12-22T10:28:55+00:00",
  "range": "6d",
  "pairs": {
+  "USDJPY": {
+   "ok": true,
+   "candles_1m": 7695,
+   "first": "2026-12-15 00:00:00",
+   "last": "2026-12-22 10:28:53",
+   "last_age_min": 0.0,
+   "source": "USDJPY=X",
+   "candles_1h": 129,
+   "candles_4h": 33,
+   "quality_ok": true,
+   "quality": {
+    "activity": 1.84,
+    "volume_pips": 1.17
+   },
+   "backtest": {
+    "skipped": "فحص سريع جوه ساعات العمل — الباك تيست الكامل بعد نهاية الجلسة"
+   }
+  },
   "USDCAD": {
    "ok": true,
-   "candles_1m": 8154,
-   "first": "2026-12-14 00:00:00",
-   "last": "2026-12-21 18:01:40",
+   "candles_1m": 7698,
+   "first": "2026-12-15 00:00:00",
+   "last": "2026-12-22 10:28:54",
    "last_age_min": 0.0,
    "source": "USDCAD=X",
-   "candles_1h": 139,
-   "candles_4h": 35,
+   "candles_1h": 131,
+   "candles_4h": 33,
    "quality_ok": true,
    "quality": {
     "activity": 2.0,
-    "volume_pips": 3.3
+    "volume_pips": 3.56
    },
    "backtest": {
-    "steps": 1139,
-    "signals": 3,
-    "filtered": 99,
-    "pb_stats": {
-     "no_htf_data": 620,
-     "no_aligned_trend": 373,
-     "filtered": 99,
-     "no_pullback": 31,
-     "signals": 3
-    },
-    "chosen_durations": {
-     "d15": 1,
-     "d10": 2
-    },
-    "chosen_result": {
-     "wins": 1,
-     "n": 3
-    },
-    "by_duration": {
-     "d5": {
-      "wins": 1,
-      "n": 3
-     },
-     "d10": {
-      "wins": 1,
-      "n": 3
-     },
-     "d15": {
-      "wins": 2,
-      "n": 3
-     },
-     "d20": {
-      "wins": 1,
-      "n": 3
-     },
-     "d30": {
-      "wins": 1,
-      "n": 3
-     },
-     "d45": {
-      "wins": 3,
-      "n": 3
-     },
-     "d60": {
-      "wins": 3,
-      "n": 3
-     }
-    },
-    "truncated": false
+    "skipped": "فحص سريع جوه ساعات العمل — الباك تيست الكامل بعد نهاية الجلسة"
    }
   },
   "USDCHF": {
    "ok": true,
-   "candles_1m": 8156,
-   "first": "2026-12-14 00:00:00",
-   "last": "2026-12-21 18:01:47",
-   "last_age_min": 0.0,
+   "candles_1m": 7705,
+   "first": "2026-12-15 00:00:00",
+   "last": "2026-12-22 10:28:53",
+   "last_age_min": 0.1,
    "source": "USDCHF=X",
-   "candles_1h": 137,
-   "candles_4h": 35,
+   "candles_1h": 129,
+   "candles_4h": 33,
    "quality_ok": true,
    "quality": {
-    "activity": 1.35,
-    "volume_pips": 1.41
+    "activity": 1.61,
+    "volume_pips": 2.17
    },
    "backtest": {
-    "steps": 1140,
-    "signals": 6,
-    "filtered": 47,
-    "pb_stats": {
-     "no_htf_data": 622,
-     "no_aligned_trend": 400,
-     "filtered": 47,
-     "no_pullback": 44,
-     "signals": 6
-    },
-    "chosen_durations": {
-     "d15": 1,
-     "d60": 5
-    },
-    "chosen_result": {
-     "wins": 3,
-     "n": 6
-    },
-    "by_duration": {
-     "d5": {
-      "wins": 1,
-      "n": 6
-     },
-     "d10": {
-      "wins": 3,
-      "n": 6
-     },
-     "d15": {
-      "wins": 3,
-      "n": 6
-     },
-     "d20": {
-      "wins": 4,
-      "n": 6
-     },
-     "d30": {
-      "wins": 1,
-      "n": 6
-     },
-     "d45": {
-      "wins": 2,
-      "n": 6
-     },
-     "d60": {
-      "wins": 3,
-      "n": 6
-     }
-    },
-    "truncated": false
+    "skipped": "فحص سريع جوه ساعات العمل — الباك تيست الكامل بعد نهاية الجلسة"
+   }
+  },
+  "EURJPY": {
+   "ok": true,
+   "candles_1m": 7721,
+   "first": "2026-12-15 00:00:00",
+   "last": "2026-12-22 10:28:54",
+   "last_age_min": 0.0,
+   "source": "EURJPY=X",
+   "candles_1h": 130,
+   "candles_4h": 33,
+   "quality_ok": true,
+   "quality": {
+    "activity": 1.29,
+    "volume_pips": 1.61
+   },
+   "backtest": {
+    "skipped": "فحص سريع جوه ساعات العمل — الباك تيست الكامل بعد نهاية الجلسة"
+   }
+  },
+  "GBPJPY": {
+   "ok": true,
+   "candles_1m": 7721,
+   "first": "2026-12-15 00:00:00",
+   "last": "2026-12-22 10:28:55",
+   "last_age_min": 0.0,
+   "source": "GBPJPY=X",
+   "candles_1h": 130,
+   "candles_4h": 33,
+   "quality_ok": true,
+   "quality": {
+    "activity": 1.39,
+    "volume_pips": 1.89
+   },
+   "backtest": {
+    "skipped": "فحص سريع جوه ساعات العمل — الباك تيست الكامل بعد نهاية الجلسة"
+   }
+  },
+  "EURGBP": {
+   "ok": true,
+   "candles_1m": 7708,
+   "first": "2026-12-15 00:00:00",
+   "last": "2026-12-22 10:28:56",
+   "last_age_min": 0.0,
+   "source": "EURGBP=X",
+   "candles_1h": 130,
+   "candles_4h": 33,
+   "quality_ok": true,
+   "quality": {
+    "activity": 1.72,
+    "volume_pips": 1.73
+   },
+   "backtest": {
+    "skipped": "فحص سريع جوه ساعات العمل — الباك تيست الكامل بعد نهاية الجلسة"
    }
   },
   "AUDJPY": {
    "ok": true,
-   "candles_1m": 8173,
-   "first": "2026-12-14 00:00:00",
-   "last": "2026-12-21 18:01:53",
-   "last_age_min": 0.1,
+   "candles_1m": 7720,
+   "first": "2026-12-15 00:00:00",
+   "last": "2026-12-22 10:28:56",
+   "last_age_min": 0.0,
    "source": "AUDJPY=X",
-   "candles_1h": 138,
-   "candles_4h": 35,
+   "candles_1h": 130,
+   "candles_4h": 33,
    "quality_ok": true,
    "quality": {
-    "activity": 1.67,
-    "volume_pips": 1.24
+    "activity": 1.54,
+    "volume_pips": 1.79
    },
    "backtest": {
-    "steps": 1146,
-    "signals": 4,
-    "filtered": 119,
-    "pb_stats": {
-     "no_htf_data": 622,
-     "no_aligned_trend": 332,
-     "no_pullback": 51,
-     "filtered": 119,
-     "signals": 4
-    },
-    "chosen_durations": {
-     "d60": 4
-    },
-    "chosen_result": {
-     "wins": 2,
-     "n": 4
-    },
-    "by_duration": {
-     "d5": {
-      "wins": 1,
-      "n": 4
-     },
-     "d10": {
-      "wins": 0,
-      "n": 4
-     },
-     "d15": {
-      "wins": 1,
-      "n": 4
-     },
-     "d20": {
-      "wins": 1,
-      "n": 4
-     },
-     "d30": {
-      "wins": 0,
-      "n": 4
-     },
-     "d45": {
-      "wins": 1,
-      "n": 4
-     },
-     "d60": {
-      "wins": 2,
-      "n": 4
-     }
-    },
-    "truncated": false
+    "skipped": "فحص سريع جوه ساعات العمل — الباك تيست الكامل بعد نهاية الجلسة"
    }
   },
   "EURCHF": {
    "ok": true,
-   "candles_1m": 8126,
-   "first": "2026-12-14 00:00:00",
-   "last": "2026-12-21 18:02:03",
+   "candles_1m": 7671,
+   "first": "2026-12-15 00:00:00",
+   "last": "2026-12-22 10:28:56",
    "last_age_min": 0.0,
    "source": "EURCHF=X",
-   "candles_1h": 138,
-   "candles_4h": 35,
+   "candles_1h": 130,
+   "candles_4h": 33,
    "quality_ok": true,
    "quality": {
     "activity": 2.0,
-    "volume_pips": 2.87
+    "volume_pips": 3.31
    },
    "backtest": {
-    "steps": 1143,
-    "signals": 3,
-    "filtered": 265,
-    "pb_stats": {
-     "no_htf_data": 614,
-     "no_aligned_trend": 227,
-     "filtered": 265,
-     "no_pullback": 13,
-     "signals": 3
-    },
-    "chosen_durations": {
-     "d45": 1,
-     "d60": 1,
-     "d10": 1
-    },
-    "chosen_result": {
-     "wins": 1,
-     "n": 3
-    },
-    "by_duration": {
-     "d5": {
-      "wins": 1,
-      "n": 3
-     },
-     "d10": {
-      "wins": 1,
-      "n": 3
-     },
-     "d15": {
-      "wins": 0,
-      "n": 3
-     },
-     "d20": {
-      "wins": 0,
-      "n": 3
-     },
-     "d30": {
-      "wins": 0,
-      "n": 3
-     },
-     "d45": {
-      "wins": 1,
-      "n": 3
-     },
-     "d60": {
-      "wins": 1,
-      "n": 3
-     }
-    },
-    "truncated": false
-   }
-  },
-  "CADJPY": {
-   "ok": true,
-   "candles_1m": 8168,
-   "first": "2026-12-14 00:00:00",
-   "last": "2026-12-21 18:02:11",
-   "last_age_min": 0.0,
-   "source": "CADJPY=X",
-   "candles_1h": 138,
-   "candles_4h": 35,
-   "quality_ok": true,
-   "quality": {
-    "activity": 1.88,
-    "volume_pips": 1.3
-   },
-   "backtest": {
-    "steps": 1146,
-    "signals": 6,
-    "filtered": 146,
-    "pb_stats": {
-     "no_htf_data": 622,
-     "no_aligned_trend": 341,
-     "filtered": 146,
-     "no_pullback": 8,
-     "signals": 6
-    },
-    "chosen_durations": {
-     "d10": 4,
-     "d60": 2
-    },
-    "chosen_result": {
-     "wins": 3,
-     "n": 6
-    },
-    "by_duration": {
-     "d5": {
-      "wins": 2,
-      "n": 6
-     },
-     "d10": {
-      "wins": 1,
-      "n": 6
-     },
-     "d15": {
-      "wins": 3,
-      "n": 6
-     },
-     "d20": {
-      "wins": 5,
-      "n": 6
-     },
-     "d30": {
-      "wins": 4,
-      "n": 6
-     },
-     "d45": {
-      "wins": 5,
-      "n": 6
-     },
-     "d60": {
-      "wins": 5,
-      "n": 6
-     }
-    },
-    "truncated": false
-   }
-  },
-  "NZDJPY": {
-   "ok": true,
-   "candles_1m": 8175,
-   "first": "2026-12-14 00:00:00",
-   "last": "2026-12-21 18:02:18",
-   "last_age_min": 0.0,
-   "source": "NZDJPY=X",
-   "candles_1h": 138,
-   "candles_4h": 35,
-   "quality_ok": true,
-   "quality": {
-    "activity": 1.63,
-    "volume_pips": 1.89
-   },
-   "backtest": {
-    "steps": 1146,
-    "signals": 1,
-    "filtered": 74,
-    "pb_stats": {
-     "no_htf_data": 622,
-     "no_aligned_trend": 407,
-     "filtered": 74,
-     "no_pullback": 33,
-     "signals": 1
-    },
-    "chosen_durations": {
-     "d60": 1
-    },
-    "chosen_result": {
-     "wins": 0,
-     "n": 1
-    },
-    "by_duration": {
-     "d5": {
-      "wins": 0,
-      "n": 1
-     },
-     "d10": {
-      "wins": 0,
-      "n": 1
-     },
-     "d15": {
-      "wins": 1,
-      "n": 1
-     },
-     "d20": {
-      "wins": 1,
-      "n": 1
-     },
-     "d30": {
-      "wins": 1,
-      "n": 1
-     },
-     "d45": {
-      "wins": 0,
-      "n": 1
-     },
-     "d60": {
-      "wins": 0,
-      "n": 1
-     }
-    },
-    "truncated": false
-   }
-  },
-  "EURCAD": {
-   "ok": true,
-   "candles_1m": 8174,
-   "first": "2026-12-14 00:00:00",
-   "last": "2026-12-21 18:02:25",
-   "last_age_min": 0.0,
-   "source": "EURCAD=X",
-   "candles_1h": 138,
-   "candles_4h": 35,
-   "quality_ok": true,
-   "quality": {
-    "activity": 2.0,
-    "volume_pips": 1.84
-   },
-   "backtest": {
-    "steps": 1146,
-    "signals": 4,
-    "filtered": 74,
-    "pb_stats": {
-     "no_htf_data": 621,
-     "no_aligned_trend": 363,
-     "filtered": 74,
-     "no_pullback": 65,
-     "signals": 4
-    },
-    "chosen_durations": {
-     "d45": 3,
-     "d20": 1
-    },
-    "chosen_result": {
-     "wins": 1,
-     "n": 4
-    },
-    "by_duration": {
-     "d5": {
-      "wins": 1,
-      "n": 4
-     },
-     "d10": {
-      "wins": 1,
-      "n": 4
-     },
-     "d15": {
-      "wins": 1,
-      "n": 4
-     },
-     "d20": {
-      "wins": 0,
-      "n": 4
-     },
-     "d30": {
-      "wins": 1,
-      "n": 3
-     },
-     "d45": {
-      "wins": 1,
-      "n": 3
-     },
-     "d60": {
-      "wins": 1,
-      "n": 3
-     }
-    },
-    "truncated": false
-   }
-  },
-  "AUDCAD": {
-   "ok": true,
-   "candles_1m": 8175,
-   "first": "2026-12-14 00:00:00",
-   "last": "2026-12-21 18:02:32",
-   "last_age_min": 0.0,
-   "source": "AUDCAD=X",
-   "candles_1h": 139,
-   "candles_4h": 35,
-   "quality_ok": true,
-   "quality": {
-    "activity": 2.0,
-    "volume_pips": 4.07
-   },
-   "backtest": {
-    "steps": 1152,
-    "signals": 0,
-    "filtered": 182,
-    "pb_stats": {
-     "no_htf_data": 621,
-     "no_aligned_trend": 341,
-     "filtered": 182
-    },
-    "chosen_durations": {},
-    "chosen_result": {
-     "wins": 0,
-     "n": 0
-    },
-    "by_duration": {},
-    "truncated": false
+    "skipped": "فحص سريع جوه ساعات العمل — الباك تيست الكامل بعد نهاية الجلسة"
    }
   }
  },
  "problems": [],
  "totals": {
-  "signals": 27,
-  "filtered": 1006,
-  "by_duration": {
-   "d5": {
-    "wins": 7,
-    "n": 27
-   },
-   "d10": {
-    "wins": 7,
-    "n": 27
-   },
-   "d15": {
-    "wins": 11,
-    "n": 27
-   },
-   "d20": {
-    "wins": 12,
-    "n": 27
-   },
-   "d30": {
-    "wins": 8,
-    "n": 26
-   },
-   "d45": {
-    "wins": 13,
-    "n": 26
-   },
-   "d60": {
-    "wins": 15,
-    "n": 26
-   }
-  }
+  "signals": 0,
+  "filtered": 0,
+  "by_duration": {}
  },
  "live_audit": {
   "EURUSD": {
-   "age_sec": 542,
-   "candles": 767,
+   "age_sec": 544,
+   "candles": 302,
    "src": "6E=F",
    "quality": {
-    "activity": 1.25,
-    "volume_pips": 0.79
+    "activity": 0.94,
+    "volume_pips": 1.29
    },
    "live": false,
-   "quality_ok": false
+   "quality_ok": true
   },
   "USDJPY": {
-   "age_sec": -57,
-   "candles": 1082,
+   "age_sec": -59,
+   "candles": 629,
    "src": "USDJPY=X",
    "quality": {
-    "activity": 1.56,
-    "volume_pips": 0.86
+    "activity": 1.84,
+    "volume_pips": 1.17
    },
    "live": true,
-   "quality_ok": false
+   "quality_ok": true,
+   "selected": true
   },
   "GBPUSD": {
-   "age_sec": 542,
-   "candles": 748,
+   "age_sec": 551,
+   "candles": 284,
    "src": "6B=F",
    "quality": {
     "activity": 0.62,
-    "volume_pips": 0.69
+    "volume_pips": 1.42
    },
    "live": false,
-   "quality_ok": false
+   "quality_ok": true
   },
   "AUDUSD": {
-   "age_sec": 542,
-   "candles": 764,
+   "age_sec": 568,
+   "candles": 305,
    "src": "6A=F",
    "quality": {
-    "activity": 0.62,
-    "volume_pips": 0.68
+    "activity": 1.25,
+    "volume_pips": 1.06
    },
    "live": false,
-   "quality_ok": false
+   "quality_ok": true
   },
   "USDCAD": {
    "age_sec": -60,
-   "candles": 1082,
+   "candles": 629,
    "src": "USDCAD=X",
    "quality": {
     "activity": 2.0,
-    "volume_pips": 3.3
+    "volume_pips": 3.56
    },
    "live": true,
    "quality_ok": true,
@@ -591,67 +214,70 @@
   },
   "USDCHF": {
    "age_sec": -60,
-   "candles": 1082,
+   "candles": 629,
    "src": "USDCHF=X",
    "quality": {
-    "activity": 1.35,
-    "volume_pips": 1.43
+    "activity": 1.61,
+    "volume_pips": 2.14
    },
    "live": true,
    "quality_ok": true,
    "selected": true
   },
   "NZDUSD": {
-   "age_sec": 542,
-   "candles": 719,
+   "age_sec": 563,
+   "candles": 267,
    "src": "6N=F",
    "quality": {
     "activity": 0.62,
-    "volume_pips": 0.79
+    "volume_pips": 1.35
    },
    "live": false,
-   "quality_ok": false
+   "quality_ok": true
   },
   "EURJPY": {
-   "age_sec": -60,
-   "candles": 1082,
+   "age_sec": -61,
+   "candles": 629,
    "src": "EURJPY=X",
    "quality": {
-    "activity": 1.61,
-    "volume_pips": 0.9
+    "activity": 1.29,
+    "volume_pips": 1.61
    },
    "live": true,
-   "quality_ok": false
+   "quality_ok": true,
+   "selected": true
   },
   "GBPJPY": {
-   "age_sec": -61,
-   "candles": 1082,
+   "age_sec": -62,
+   "candles": 629,
    "src": "GBPJPY=X",
    "quality": {
-    "activity": 1.44,
-    "volume_pips": 0.98
+    "activity": 1.39,
+    "volume_pips": 1.89
    },
    "live": true,
-   "quality_ok": false
+   "quality_ok": true,
+   "selected": true
   },
   "EURGBP": {
-   "age_sec": -61,
-   "candles": 1082,
+   "age_sec": -62,
+   "candles": 629,
    "src": "EURGBP=X",
    "quality": {
-    "activity": 2.0,
-    "volume_pips": 0.93
+    "activity": 1.72,
+    "volume_pips": 1.73
    },
    "live": true,
-   "quality_ok": false
+   "quality_ok": true,
+   "selected": true
   },
   "AUDJPY": {
    "age_sec": -61,
-   "candles": 1082,
+   "candles": 629,
    "src": "AUDJPY=X",
    "quality": {
-    "activity": 1.67,
-    "volume_pips": 1.23
+    "activity": 1.54,
+    "volume_pips": 1.78
    },
    "live": true,
    "quality_ok": true,
@@ -659,120 +285,28 @@
   },
   "EURCHF": {
    "age_sec": -62,
-   "candles": 1082,
+   "candles": 629,
    "src": "EURCHF=X",
    "quality": {
     "activity": 2.0,
-    "volume_pips": 3.06
+    "volume_pips": 3.31
    },
    "live": true,
    "quality_ok": true,
    "selected": true
-  },
-  "CADJPY": {
-   "age_sec": -61,
-   "candles": 1082,
-   "src": "CADJPY=X",
-   "quality": {
-    "activity": 1.88,
-    "volume_pips": 1.32
-   },
-   "live": true,
-   "quality_ok": true,
-   "selected": true
-  },
-  "NZDJPY": {
-   "age_sec": -62,
-   "candles": 1082,
-   "src": "NZDJPY=X",
-   "quality": {
-    "activity": 1.63,
-    "volume_pips": 1.96
-   },
-   "live": true,
-   "quality_ok": true,
-   "selected": true
-  },
-  "EURCAD": {
-   "age_sec": -62,
-   "candles": 1082,
-   "src": "EURCAD=X",
-   "quality": {
-    "activity": 2.0,
-    "volume_pips": 1.94
-   },
-   "live": true,
-   "quality_ok": true,
-   "selected": true
-  },
-  "AUDCAD": {
-   "age_sec": -62,
-   "candles": 1082,
-   "src": "AUDCAD=X",
-   "quality": {
-    "activity": 2.0,
-    "volume_pips": 4.3
-   },
-   "live": true,
-   "quality_ok": true,
-   "selected": true
-  },
-  "CHFJPY": {
-   "age_sec": -62,
-   "candles": 1082,
-   "src": "CHFJPY=X",
-   "quality": {
-    "activity": 1.85,
-    "volume_pips": 1.46
-   },
-   "live": true,
-   "quality_ok": true
-  },
-  "GBPCHF": {
-   "age_sec": -63,
-   "candles": 1082,
-   "src": "GBPCHF=X",
-   "quality": {
-    "activity": 2.0,
-    "volume_pips": 2.86
-   },
-   "live": true,
-   "quality_ok": true
-  },
-  "EURAUD": {
-   "age_sec": -63,
-   "candles": 1082,
-   "src": "EURAUD=X",
-   "quality": {
-    "activity": 2.0,
-    "volume_pips": 2.13
-   },
-   "live": true,
-   "quality_ok": true
-  },
-  "GBPAUD": {
-   "age_sec": -63,
-   "candles": 1082,
-   "src": "GBPAUD=X",
-   "quality": {
-    "activity": 1.7,
-    "volume_pips": 1.1
-   },
-   "live": true,
-   "quality_ok": true
   }
  },
  "selected": [
+  "USDJPY",
   "USDCAD",
   "USDCHF",
+  "EURJPY",
+  "GBPJPY",
+  "EURGBP",
   "AUDJPY",
-  "EURCHF",
-  "CADJPY",
-  "NZDJPY",
-  "EURCAD",
-  "AUDCAD"
+  "EURCHF"
  ],
- "seconds": 64.7,
- "code": "a9918be672",
- "full": true
+ "seconds": 5.7,
+ "code": "4a2649808d",
+ "full": false
 }
