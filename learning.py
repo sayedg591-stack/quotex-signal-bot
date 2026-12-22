@@ -189,12 +189,37 @@ def analyze_loss(trade: dict, biases_now: dict | None = None,
     if adx and adx < 18:
         reasons.append(f"اتجاه ضعيف وقت الدخول (ADX {adx:.0f}) — كان سوق متذبذب")
 
+    # ---- شكل حركة السعر بعد الدخول (بالنقاط) — ده اللي بيفرّق بين خسارة وخسارة ----
+    try:
+        pair = str(trade.get("pair", ""))
+        pip = 0.01 if "JPY" in pair else 0.0001
+        entry = float(trade.get("entry") or 0)
+        sgn = 1.0 if trade.get("direction") == "CALL" else -1.0
+        out_pips = (float(trade["close_price"]) - entry) / pip * sgn if trade.get("close_price") is not None else None
+        fav_pips = float(trade.get("max_fav") or 0) / 100.0 * entry / pip
+        adv_pips = abs(float(trade.get("max_adv") or 0)) / 100.0 * entry / pip
+        dur = int(trade.get("duration_min") or 0)
+        if out_pips is not None and out_pips < 0:
+            loss = -out_pips
+            if loss <= 1.5:
+                reasons.append(f"خسارة بفارق بسيط ({loss:.1f} نقطة) — الاتجاه كان صح تقريبًا والفرق في توقيت الانتهاء")
+                if dur >= 30 and adv_pips >= 4 * max(loss, 0.5):
+                    reasons.append(f"السعر ضرب ضدنا -{adv_pips:.1f} نقطة في النص ورجع قريب من الدخول — المدة ({dur}د) طويلة")
+            elif fav_pips < 1.5:
+                reasons.append(f"السعر ما مشيش في اتجاهنا خالص (أقصى +{fav_pips:.1f} نقطة) — الارتداد فشل من أول لحظة")
+            elif fav_pips >= 3 and adv_pips >= 1.5 * fav_pips:
+                reasons.append(f"اتحرك لصالحنا +{fav_pips:.1f} نقطة وبعدين انعكس -{adv_pips:.1f} نقطة — الحركة ماكملتش")
+            else:
+                reasons.append(f"السعر اتحرك ضدنا -{adv_pips:.1f} نقطة وقفل بخسارة {loss:.1f} نقطة (أقصى حركة لصالحنا +{fav_pips:.1f})")
+    except Exception:
+        pass
+
     rsi5 = ctx.get("rsi5")
     if rsi5 is not None:
-        if trade["direction"] == "CALL" and rsi5 >= 70:
-            reasons.append(f"دخلت صعود وRSI تشبع شراء ({rsi5:.0f}) — احتمال ارتداد هابط")
-        if trade["direction"] == "PUT" and rsi5 <= 30:
-            reasons.append(f"دخلت هبوط وRSI تشبع بيع ({rsi5:.0f}) — احتمال ارتداد صاعد")
+        if trade["direction"] == "CALL" and rsi5 >= 68:
+            reasons.append(f"دخلت صعود وRSI قرب التشبع ({rsi5:.0f}) — متأخر في الحركة")
+        if trade["direction"] == "PUT" and rsi5 <= 32:
+            reasons.append(f"دخلت هبوط وRSI قرب التشبع ({rsi5:.0f}) — متأخر في الحركة")
 
     hour = ctx.get("hour")
     if hour is not None and (hour < 4 or hour >= 21):
@@ -208,11 +233,6 @@ def analyze_loss(trade: dict, biases_now: dict | None = None,
             if b is not None and b == -dir_val:
                 reasons.append(f"الفريم {tf//60}د اتعكس ضد الصفقة بعد الدخول")
                 break
-
-    # السعر تحرك في اتجاهنا ثم رجع
-    mf = trade.get("max_fav")
-    if mf is not None and mf > 0.01:
-        reasons.append(f"السعر مشي في اتجاهنا +{mf:.3f}% ثم رجع — خروج بدرجة ربح ضاعت")
 
     # حجم شمعة الكسر
     body_ratio = ctx.get("break_body_ratio")

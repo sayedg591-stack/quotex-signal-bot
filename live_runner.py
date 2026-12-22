@@ -409,6 +409,9 @@ def _maybe_send_daily_summary(state: dict, cfg: dict) -> None:
         _fl = stats_honest.filter_lines(shadow.load())
         if _fl:
             extra += [""] + _fl
+        _rv = stats_honest.review_lines(tracker.load_trades(), shadow.load(), today_key)
+        if _rv:
+            extra = _rv + [""] + extra
     except Exception as e:
         log(f"⚠️ الحساب الصادق: {str(e)[:80]}")
     txt = notifier.format_daily_summary(todays, None, tracker.open_count(), now=now, extra_lines=extra)

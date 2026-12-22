@@ -159,6 +159,67 @@ def duration_line(candidates: list[dict], min_n: int = 5) -> list[str]:
     return ["⏱ <b>مدة الصفقة (نفس الإشارات)</b>: " + " | ".join(parts)]
 
 
+# ------------------------------------------------------------ مراجعة صفقات اليوم
+def _day_of(ts: float, tz_hours: int = 2) -> str:
+    from datetime import datetime, timedelta, timezone
+    return (datetime.fromtimestamp(ts, timezone.utc) + timedelta(hours=tz_hours)).strftime("%Y-%m-%d")
+
+
+def _hm(ts: float, tz_hours: int = 2) -> str:
+    from datetime import datetime, timedelta, timezone
+    return (datetime.fromtimestamp(ts, timezone.utc) + timedelta(hours=tz_hours)).strftime("%H:%M")
+
+
+def review_lines(trades: list[dict], candidates: list[dict], day_key: str, tz_hours: int = 2) -> list[str]:
+    """مراجعة كل صفقة النهارده: النتيجة بالنقاط + نفس الإشارة لو كانت بمدد تانية (من سجل المرشحين) + تشخيص.
+    ومعاها الإشارات اللي اتولدت ومااتبعتتش (فلتر ابتعاد السعر) وحصل فيها إيه."""
+    mine = [t for t in trades if t.get("opened_at") and _day_of(t["opened_at"], tz_hours) == day_key
+            and t.get("status") in ("WIN", "LOSS", "DRAW")]
+    cands = [c for c in candidates if c.get("passed") and c.get("kind") == "pullback"
+             and _day_of(c["opened_at"], tz_hours) == day_key]
+    if not mine and not cands:
+        return []
+    lines = ["🧾 <b>مراجعة صفقات النهارده</b>"]
+    used: set = set()
+    for t in sorted(mine, key=lambda x: x["opened_at"]):
+        pip = 0.01 if "JPY" in str(t["pair"]) else 0.0001
+        sg = 1 if t["direction"] == "CALL" else -1
+        mv = (float(t["close_price"]) - float(t["entry"])) / pip * sg
+        rows = [c for c in cands if c["pair"] == t["pair"] and c["direction"] == t["direction"]
+                and t["opened_at"] - 900 <= c["opened_at"] <= t["opened_at"] + 60]
+        used.update(id(c) for c in rows)
+        by = {}
+        for c in rows:
+            if c["status"] in ("WIN", "LOSS") and c.get("variant"):
+                by[int(c["variant"][1:])] = c["status"] == "WIN"
+        alt = " ".join(f"{d}د{'✅' if w else '❌'}" for d, w in sorted(by.items()))
+        icon = "✅" if t["status"] == "WIN" else ("❌" if t["status"] == "LOSS" else "⚪")
+        lines.append(f"  {icon} {_hm(t['opened_at'], tz_hours)} {t['pair']} {t['direction']} {t['duration_min']}د → {mv:+.1f} نقطة")
+        if alt:
+            lines.append(f"     نفس الإشارة بمدد تانية: {alt}")
+        if t["status"] == "LOSS" and by:
+            w = [d for d, v in by.items() if v]
+            if not w:
+                lines.append("     ⇐ خسرت على كل المدد: الإشارة نفسها كانت غلط مش المدة")
+            else:
+                lines.append(f"     ⇐ كانت هتكسب على {', '.join(str(d) + 'د' for d in sorted(w))}: الاتجاه صح مرة والتوقيت/المدة هي الغلط")
+    # إشارات اتولدت ومااتبعتتش
+    groups: dict = {}
+    for c in cands:
+        if id(c) not in used:
+            groups.setdefault((c["pair"], c["direction"], int(c["opened_at"] // 300)), []).append(c)
+    if groups:
+        w10 = n10 = 0
+        for rows in groups.values():
+            r10 = next((r for r in rows if r.get("duration_min") == 10 and r["status"] in ("WIN", "LOSS")), None)
+            if r10:
+                n10 += 1
+                w10 += r10["status"] == "WIN"
+        extra = f" — لو كانت اتنفذت 10د: فازت {w10} من {n10}" if n10 else ""
+        lines.append(f"  🚫 إشارات اتولدت ومااتبعتتش (السعر ماابتعدش لصالحها): {len(groups)}{extra}")
+    return lines
+
+
 # ------------------------------------------------------------ سطر الأوامر
 def _load(p: Path) -> list[dict]:
     try:
