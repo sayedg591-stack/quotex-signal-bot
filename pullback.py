@@ -26,9 +26,12 @@ DEFAULTS = {
     "enabled": True,
     "entry_tf": 300,
     "duration_min": 10,
-    "duration_options": [5, 10, 15, 20, 30, 45, 60],   # المدة بتتختار لكل إشارة من 5 دقايق لساعة (كلهم بيتسجلوا كمرشحين لقياس الأنسب بالأرقام)
-    "duration_lookback_min": 600,   # بنقيس آخر كام دقيقة عشان نختار أنسب مدة لنفس الاتجاه
-    "duration_min_samples": 30,
+    "duration_options": [5, 10, 15],   # المدة بتتختار لكل إشارة من 5 دقايق لساعة (كلهم بيتسجلوا كمرشحين لقياس الأنسب بالأرقام)
+    "align_frames": [300, 3600, 14400],   # الفريمات اللي لازم تتفق على الاتجاه (5د/ساعة/4س). لتشديدها ضيف 900 و1800
+    "log_frames": [900, 1800],            # فريمات بتظهر في الرسالة وبتتسجل في سجل المرشحين من غير ما تمنع الإشارة
+    "duration_ledger_days": 14,     # المدة بتتختار من نتايج إشارات البوت في آخر كام يوم (سجل المرشحين)
+    "duration_ledger_min_n": 15,    # أقل عدد إشارات لمدة عشان نثق في نسبتها
+    "duration_switch_margin": 0.10, # مدة تانية لازم تتفوق على الافتراضية (duration_min) بالهامش ده عشان نبدّل
     "session_end_hm": "20:00",      # الصفقة لازم تخلص قبل نهاية الجلسة (توقيت القاهرة)
     "entry_delay_allow_min": 10,    # هامش للتأخير بين توليد الإشارة والدخول الفعلي
     "loss_cooldown_minutes": 60,    # بعد خسارة على زوج: مفيش إشارة جديدة على نفس الزوج لمدة ساعة
@@ -163,40 +166,47 @@ def _minutes_left(now: float, c: dict, tz: str) -> float:
         return 999.0
 
 
-def pick_duration(df1: pd.DataFrame, direction: str, c: dict, minutes_left: float):
-    """يختار أنسب مدة (5 دقايق → ساعة) لنفس الاتجاه من سلوك آخر ساعات على الزوج نفسه.
-    لكل مدة: بنشوف كام مرة السعر كان بعد المدة دي في اتجاهنا (دخول كل 5 دقايق في آخر duration_lookback_min)،
-    ونختار الأعلى بحد أدنى Wilson (z=1). ده وصف لآخر ساعات مش توقّع — والقياس الحقيقي بيتجمّع في سجل المرشحين.
-    يرجع (المدة, نسبة النجاح التاريخية, عدد الحالات) — المدة None لو الجلسة هتقفل قبل أقصر مدة.
-    """
+def pick_duration_ledger(ledger: list | None, c: dict, minutes_left: float, now: float):
+    """يختار المدة من نتايج إشارات البوت نفسه (سجل المرشحين: كل إشارة بتتسجل بكل المدد 5→60 دقيقة)،
+    مش من اتجاه آخر ساعات (ده كان بيختار 60 دقيقة تقريبًا كل مرة وخسّر الإشارات اللي بتخلص بسرعة).
+    القاعدة: المدة الافتراضية (duration_min=10) إلا لو مدة تانية عندها عيّنة كفاية (>= duration_ledger_min_n إشارة)
+    وحد أدنى Wilson (z=1) أعلى منها بـ duration_switch_margin. بيرجع (المدة, نسبة فوزها في السجل, العينة) —
+    المدة None لو الجلسة هتقفل قبل أقصر مدة."""
     opts = [d for d in _options(c) if d <= minutes_left]
     if not opts:
         return None, None, 0
-    look = int(c.get("duration_lookback_min", 600))
-    need = int(c.get("duration_min_samples", 30))
-    cl = df1["close"].to_numpy(dtype=float)[-(look + 61):]
-    sgn = 1.0 if direction == "CALL" else -1.0
-    best = None
+    d0 = int(c.get("duration_min", 10))
+    d0 = max([o for o in opts if o <= d0] or [opts[0]])
+    cut = now - float(c.get("duration_ledger_days", 14)) * 86400
+    need = int(c.get("duration_ledger_min_n", 15))
+    margin = float(c.get("duration_switch_margin", 0.10))
+    ev: dict = {}
+    for r in ledger or []:
+        if r.get("kind") != "pullback" or not r.get("passed") or r.get("status") not in ("WIN", "LOSS"):
+            continue
+        if float(r.get("opened_at", 0)) < cut:
+            continue
+        ev.setdefault((r["pair"], r["direction"], int(r["opened_at"] // 300)), {})[int(r["duration_min"])] = (r["status"] == "WIN")
+    stat: dict = {}
     for d in opts:
-        if len(cl) <= d + 5:
-            continue
-        mv = ((cl[d:] - cl[:-d]) * sgn)[::5]
-        n = len(mv)
-        if n < need:
-            continue
-        w = int((mv > 0).sum())
-        score = _wilson_lo(w, n, 1.0)
-        if best is None or score > best[0] + 1e-9:       # تعادل → الأقصر
-            best = (score, d, w / n, n)
-    if best is None:
-        d0 = int(c.get("duration_min", 10))
-        return max([o for o in opts if o <= d0] or [opts[0]]), None, 0
-    return best[1], best[2], best[3]
+        xs = [v[d] for v in ev.values() if d in v]
+        if len(xs) >= need:
+            k = sum(xs)
+            stat[d] = (_wilson_lo(k, len(xs), 1.0), k, len(xs))
+    if not stat:
+        return d0, None, 0
+    best = max(stat, key=lambda d: (stat[d][0], -d))            # تعادل → الأقصر
+    pick = d0
+    if best != d0 and (d0 not in stat or stat[best][0] >= stat[d0][0] + margin):
+        pick = best
+    if pick in stat:
+        return pick, stat[pick][1] / stat[pick][2], stat[pick][2]
+    return pick, None, 0
 
 
 def scan(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
          quality: dict | None = None, trades: list[dict] | None = None,
-         now: float | None = None) -> list[dict]:
+         now: float | None = None, ledger: list | None = None) -> list[dict]:
     """يفحص زوج واحد. يرجّع [] أو [حدث SIGNAL/FILTERED]. ps بتتحدث بـ pb_last_candle/pb_last_ts."""
     c = _cfg(p)
     if not c["enabled"]:
@@ -252,19 +262,23 @@ def scan(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
     # ---- 1) الاتجاه ----
     b5 = 1 if (last["ema_f"] > last["ema_s"] and last["close"] > last["ema_s"]) else \
         -1 if (last["ema_f"] < last["ema_s"] and last["close"] < last["ema_s"]) else 0
-    b1h = _hi_bias(cbtf, p, 3600)
-    b4h = _hi_bias(cbtf, p, 14400)
     blockers: list[str] = []
     reasons: list[str] = []
-    if b1h is None or b4h is None:
+    req = sorted({int(x) for x in (c.get("align_frames") or [300, 3600, 14400])} | {tf}, reverse=True)
+    bmap: dict = {tf: b5}
+    for f in req:
+        if f not in bmap:
+            bmap[f] = _hi_bias(cbtf, p, f)
+    if any(v is None for v in bmap.values()):
         _count("no_htf_data")
-        return []                       # بيانات الفريمات العليا ناقصة → مفيش تحليل (مش بنخمّن)
-    if not (b5 != 0 and b5 == b1h == b4h):
+        return []                       # بيانات فريم ناقصة → مفيش تحليل (مش بنخمّن)
+    if not (b5 != 0 and all(v == b5 for v in bmap.values())):
         _count("no_aligned_trend")
         return []                       # مفيش اتجاه متوافق = مفيش فكرة أصلاً
     direction = "CALL" if b5 == 1 else "PUT"
     sgn = b5
-    reasons.append("اتجاه متوافق: 4 ساعات + ساعة + 5 دقايق")
+    _names = {14400: "4 ساعات", 3600: "ساعة", 1800: "30 دقيقة", 900: "15 دقيقة", 300: "5 دقايق"}
+    reasons.append("اتجاه متوافق: " + " + ".join(_names.get(f, f"{f // 60}د") for f in req))
 
     # ---- 2) تراجع لمس EMA21 ----
     n = int(c["lookback_candles"])
@@ -315,15 +329,14 @@ def scan(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
     # ---- 6) المدة: من 5 دقايق لساعة — الأنسب لنفس الاتجاه، ولازم تخلص قبل نهاية الجلسة ----
     left = _minutes_left(now, c, p.get("_tz", "Africa/Cairo"))
     opts = [d for d in _options(c) if d <= left]
-    dur, dur_p, dur_n = pick_duration(df1, direction, c, left)
+    dur, dur_p, dur_n = pick_duration_ledger(ledger, c, left, now)
     if dur is None:
         blockers.append("الجلسة هتقفل قبل ما أقصر صفقة تخلص")
         dur = int(c["duration_min"])
-    elif dur_p is not None and dur_p < 0.5:
-        blockers.append(f"مفيش مدة بتكسب في آخر {int(c['duration_lookback_min']) // 60} ساعات لنفس الاتجاه (أعلى نسبة {dur_p * 100:.0f}%)")
-    elif dur_p is not None:
-        reasons.append(f"مدة {dur} دقيقة — الأنسب لنفس الاتجاه في آخر {int(c['duration_lookback_min']) // 60} ساعات "
-                       f"(اتجهت صح {dur_p * 100:.0f}% من {dur_n} حالة)")
+    elif dur_n:
+        reasons.append(f"مدة {dur} دقيقة — الأنسب حسب سجل إشارات البوت (فازت {round(dur_p * dur_n)} من {dur_n})")
+    else:
+        reasons.append(f"مدة {dur} دقيقة (الافتراضية — لسه مفيش بيانات كفاية في سجل الإشارات)")
 
     # ---- الحدث ----
     entry = float(last["close"])
@@ -334,7 +347,10 @@ def scan(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
     tp = entry + sgn * 1.5 * a5
     risk = abs(entry - sl) or a5
     score = 60 + min(20, int((adx_v - float(c["min_adx"])) * 1.5)) + int(10 * min(1.0, body_ratio / 0.8)) + 10
-    biases = {60: trend_bias(df1, p, 60), tf: b5, 3600: b1h, 14400: b4h}
+    biases = {60: trend_bias(df1, p, 60), tf: b5}
+    for f in sorted(set(req) | {int(x) for x in (c.get("log_frames") or [])}):
+        if f != tf:
+            biases[f] = bmap[f] if f in bmap else _hi_bias(cbtf, p, f)
     ev = {
         "type": "FILTERED" if blockers else "SIGNAL",
         "pair": pair, "direction": direction, "kind": "pullback",
@@ -351,6 +367,7 @@ def scan(pair: str, cbtf: dict[int, pd.DataFrame], ps: dict, p: dict,
         "adx": round(adx_v, 1), "atr1": atr1, "pa": [], "pa_bonus": 0, "features": {},
     }
     ev["hour_utc"] = hour
+    ev["aligned_all"] = all(biases.get(f) == sgn for f in (300, 900, 1800, 3600, 14400))   # كل الفريمات من 5د لـ4س متفقة؟
     ev["variant"] = f"d{int(dur)}"
     ev["alt_durations"] = [int(d) for d in opts if int(d) != int(dur)]      # باقي المدد بتتسجل كمرشحين لقياس الأنسب
     ev["duration_stat"] = {"p": dur_p, "n": dur_n}

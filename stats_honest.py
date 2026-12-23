@@ -144,6 +144,22 @@ def filter_lines(candidates: list[dict], min_n: int = 10) -> list[str]:
     return lines
 
 
+def frames_lines(candidates: list[dict], min_n: int = 6) -> list[str]:
+    """هل تطابق كل الفريمات (5د/15د/30د/ساعة/4س) بيفرق؟ — على الإشارات اللي اتولدت (مدة 10د) من سجل المرشحين."""
+    grp = {True: [0, 0], False: [0, 0]}
+    for c in candidates:
+        if (c.get("passed") and c.get("kind") == "pullback" and c.get("variant") == "d10"
+                and c.get("status") in ("WIN", "LOSS") and c.get("aligned_all") is not None):
+            g = grp[bool(c["aligned_all"])]
+            g[0] += c["status"] == "WIN"
+            g[1] += 1
+    if not (grp[True][1] or grp[False][1]):
+        return []
+    f = lambda g: (f"{g[0]}/{g[1]} = {g[0] / g[1] * 100:.0f}%" + (" ⚠️عيّنة قليلة" if g[1] < min_n else "")) if g[1] else "—"
+    return ["📐 <b>تطابق كل الفريمات (5د→4س)</b> على إشارات 10د: "
+            f"متطابق {f(grp[True])} | غير متطابق {f(grp[False])}"]
+
+
 def duration_line(candidates: list[dict], min_n: int = 5) -> list[str]:
     """مقارنة مدد الصفقة (5/10/15د) على نفس الإشارات اللي عدّت الفلاتر — عشان المدة تتختار بالأرقام."""
     groups: dict = {}

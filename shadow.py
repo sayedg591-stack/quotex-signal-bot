@@ -64,7 +64,8 @@ def candidate_from_event(ev: dict) -> dict | None:
                 "duration_min": int(ev["duration"]), "break_tf": ev.get("break_tf"),
                 "blockers": codes, "passed": t == "SIGNAL",
                 "adx": ev.get("adx"), "qscore": ev.get("qscore"), "kind": ev.get("kind", "zone"),
-                "variant": ev.get("variant")}
+                "variant": ev.get("variant"), "aligned_all": ev.get("aligned_all"),
+                "biases": {str(k): v for k, v in (ev.get("biases") or {}).items()}}
     if t == "CANCELED" and isinstance(ev.get("shadow"), dict):
         s = ev["shadow"]
         if s.get("entry") and s.get("duration"):

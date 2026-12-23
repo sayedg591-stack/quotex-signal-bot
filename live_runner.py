@@ -409,6 +409,9 @@ def _maybe_send_daily_summary(state: dict, cfg: dict) -> None:
         _fl = stats_honest.filter_lines(shadow.load())
         if _fl:
             extra += [""] + _fl
+        _fr = stats_honest.frames_lines(shadow.load())
+        if _fr:
+            extra += _fr
         _rv = stats_honest.review_lines(tracker.load_trades(), shadow.load(), today_key)
         if _rv:
             extra = _rv + [""] + extra
@@ -649,6 +652,10 @@ def main() -> None:
                 log(f"⚠️ تقييم المرشحين: {str(e)[:80]}")
 
         active = 0
+        try:
+            _ledger = shadow.load() if _mode == "pullback" else []      # سجل المرشحين → اختيار المدة
+        except Exception:
+            _ledger = []
         for pair in (_pb_live if _mode == "pullback" else pairs):
             df = fetch_candles(pair, rng=rng)
             time.sleep(0.3)    # تأخير لطيف بين الأزواج (Yahoo rate limit)
@@ -673,7 +680,7 @@ def main() -> None:
             ps = state.setdefault(pair, {})
             warmup = "last_check" not in ps
             if _mode == "pullback":
-                events = pullback.scan(pair, cbtf, ps, p, quality=qinfo, trades=tracker.load_trades())
+                events = pullback.scan(pair, cbtf, ps, p, quality=qinfo, trades=tracker.load_trades(), ledger=_ledger)
                 ps2 = ps
             else:
                 events, ps2 = analyze_pair(pair, cbtf, ps, p, quality=qinfo)
