@@ -8,7 +8,7 @@
     "quotex": {
       "email": "",
       "password": "",
-      "lang": "en"
+      "lang": "en"   
     },
     "max_pairs": 30,
     "candles_1m": 7200,
